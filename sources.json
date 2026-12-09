@@ -1,1 +1,26 @@
-[]
+[
+  {
+    "name": "Botanique",
+    "url": "https://botanique.be/fr/concerts",
+    "category": "Concerts",
+    "venue": "Botanique"
+  },
+  {
+    "name": "Ancienne Belgique",
+    "url": "https://www.abconcerts.be/fr/agenda",
+    "category": "Concerts",
+    "venue": "Ancienne Belgique"
+  },
+  {
+    "name": "WIELS",
+    "url": "https://www.wiels.org/fr/expositions",
+    "category": "Art",
+    "venue": "WIELS"
+  },
+  {
+    "name": "Flagey",
+    "url": "https://www.flagey.be/fr/agenda",
+    "category": "Culture",
+    "venue": "Flagey"
+  }
+]
