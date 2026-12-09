@@ -1,0 +1,36 @@
+name: Cultural collection
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: cultural-collection-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --check app.js && node --check appearance.js && node --check sw.js
+      - run: python3 -m py_compile collect.py && python3 -m unittest discover -s tests
+  collect:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 collect.py
+      - run: |
+          git config user.name 'hors-champ-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add events.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh cultural events'
+            git push
+          fi
