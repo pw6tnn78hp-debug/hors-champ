@@ -40,7 +40,7 @@ def normalize(x,s):
     location=x.get('location') or {}
     venue=location.get('name') if isinstance(location,dict) else None
     venue=venue if isinstance(venue,str) else s['venue']
-    key=hashlib.sha256((title.casefold().strip()+'|'+start+'|'+venue.casefold()).encode()).hexdigest()[:24]
+    key=hashlib.sha256((title.casefold().strip()+'|'+start+'|'+time+'|'+venue.casefold()).encode()).hexdigest()[:24]
     return dict(id=key,title=title,start=start,end=max(start,end),time=time,venue=venue,categories=[s['category']],tags=[s['category'].lower(),s['name'].lower()],url=url,price=None,description='',source=s['name'])
 def fetch(url):
     req=urllib.request.Request(url,headers={'User-Agent':AGENT})
@@ -57,7 +57,9 @@ def collect(s):
                 e=normalize(x,s)
                 if e: result.append(e)
             except (ValueError,TypeError,AttributeError): continue
-    if not result: raise ValueError('Aucun événement JSON-LD exploitable')
+    today=dt.datetime.now(ZoneInfo('Europe/Brussels')).date().isoformat()
+    result=[e for e in result if e['end']>=today]
+    if not result: raise ValueError('Aucun événement futur JSON-LD exploitable')
     return result
 def main():
     old=json.loads((ROOT/'events.json').read_text()).get('events',[])
@@ -74,5 +76,5 @@ def main():
             status[s['name']]={'ok':False,'error':str(exc)}
         print(s['name'],status[s['name']])
     (ROOT/'events.json').write_text(json.dumps({'events':sorted(out.values(),key=lambda e:(e['start'],e['id'])),'sources':status},ensure_ascii=False,indent=2)+'\n')
-    if status and not any(s['ok'] for s in status.values()): raise SystemExit('Toutes les sources ont échoué; données antérieures conservées.')
+    if status and not any(s['ok'] and s['count'] for s in status.values()): raise SystemExit('Toutes les sources ont échoué; données antérieures conservées.')
 if __name__=='__main__': main()
