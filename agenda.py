@@ -29,7 +29,7 @@ def main():
             print(path,json.dumps(shape(payload),ensure_ascii=False))
             if path=='/events':
                 response=payload['response']; print('Pagination',response['page'],response['pageCount'],response['resultCount'])
-                for event in response['results']['event'][:2]: print('Event sample',json.dumps(event,ensure_ascii=False)[:12000])
+                for event in response['results']['event'][:2]: print('Event schema',json.dumps(shape(event),ensure_ascii=False))
         except Exception as e:
             print(path,type(e).__name__)
             if path=='/events': raise
