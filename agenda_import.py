@@ -61,7 +61,7 @@ def normalize(x,today,limit):
     return out
 def main():
     today=dt.datetime.now(ZoneInfo('Europe/Brussels')).date()
-    m=today.month+5; y=today.year+m//12; m=m%12+1
+    m=today.month+5+1; y=today.year+m//12; m=m%12+1
     limit=dt.date(y,m,min(today.day,calendar.monthrange(y,m)[1]))
     token=authenticate(); print('OAuth OK')
     page=1; seen=set(); out={}
