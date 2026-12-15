@@ -312,11 +312,30 @@ dialog{max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - 10px))}
 .ballot button[data-read]{display:block;flex:1;text-align:left;padding:12px 0}
 .ballot small{display:block;margin-top:5px}
 button:disabled{opacity:.48;cursor:default}
+/* Toolbar stays in the flow, including the iPhone safe area. */
+.toolbar{position:sticky;top:0;z-index:6;background:var(--hc-bg);transition:transform .21s ease;box-shadow:0 0 0 8vw var(--hc-bg);clip-path:inset(0 -8vw)}
+.toolbar.away:not(:focus-visible):not(:has(:focus-visible)){transform:translateY(-101%)}
+.top{max-width:1230px;margin:auto}
+#modal .head{touch-action:none;cursor:grab}
+#modal .typefaces{flex-wrap:nowrap;gap:1px}
+#modal .typefaces button{flex:1 0 auto;white-space:nowrap;padding:0 3px;font-size:clamp(12px,3.55vw,15px)}
+#modal[data-kind=settings] .subtle{display:block;margin:28px auto 0;text-align:center;min-height:44px}
+article{position:relative}
+#events figure.pending,#modalbody figure.pending{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;margin:0;pointer-events:none}
+figure img{background:none}
+@media(max-width:680px){
+  body{padding-top:0}
+  .toolbar{padding-top:calc(env(safe-area-inset-top,0px) + 10px)}
+  #events article:not(.illustrated){grid-template-areas:"date save" "info info"}
+  #modal .typefaces{margin-inline:-6px;padding:3px}
+  #modal .typefaces button{padding-inline:1px}
+}
+@media(max-width:359px){#modal .typefaces button{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.toolbar{transition:none}}
 </style>
 </head>
 <body>
-<header>
-  <div class="top">
+<div class="toolbar"><div class="top">
     <div class="eyebrow">Bruxelles<span class="wide"> / Agenda culturel</span></div>
     <div class="tools">
       <button id="shuffle" aria-label="Shuffle · Cinq sorties cette semaine" title="Shuffle · Cinq sorties cette semaine"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-3.5M14 9c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></svg></button>
@@ -326,6 +345,8 @@ button:disabled{opacity:.48;cursor:default}
       <button id="appearance" aria-label="Apparence"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 7h6m4 0h10M2 17h11m4 0h5"/><circle cx="10" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg><span>Réglages</span></button>
     </div>
   </div>
+</div>
+<header>
   <div class="titleline"><h1>HORS CHAMP.</h1><button id="edition" aria-label="Lire l’édition du lundi"></button></div>
   <nav id="nav" aria-label="Disciplines"></nav><div id="facets" hidden></div>
 </header>

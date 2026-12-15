@@ -225,3 +225,25 @@ test('organizer event outranks Visit, but generic home and ticket links do not',
   assert.equal(external({agenda,page:agenda,url,tickets:url})[0].href,agenda);
   assert.equal(external({agenda,page:'https://example.be/billetterie/show'})[0].label,'Réserver');
 });
+test('barre de navigation : remontée cumulative et petits mouvements',()=>{
+  const {toolbarState}=require('../app.js');
+  let bar={y:0,travel:0,away:false};
+  for(const [y,hidden] of [[15,false],[100,true],[560,true],[520,true],[470,true],[438,false],[441,false],[490,true],[0,false]]){
+    bar=toolbarState(bar,y);
+    assert.equal(bar.away,hidden);
+  }
+});
+test('geste court et rapide uniquement depuis la poignée',()=>{
+  const origin={x:120,y:150,handle:true};
+  assert.ok(swipeDismiss(origin,124,201,125));
+  assert.equal(swipeDismiss(origin,124,201,320),false);
+  assert.equal(swipeDismiss(origin,220,201,125),false);
+  assert.equal(swipeDismiss({...origin,handle:false},124,300,120),false);
+});
+test('ne pas réserver une image pour une URL absente ou générique',()=>{
+  const {usablePhoto}=require('../app.js');
+  for(const url of ['', 'https://example.be/no-image.png','https://example.be/placeholder_001.jpg','https://example.be/blank.gif']){
+    assert.equal(usablePhoto(url),false);
+  }
+  assert.ok(usablePhoto('https://example.be/expo-2026.jpg'));
+});

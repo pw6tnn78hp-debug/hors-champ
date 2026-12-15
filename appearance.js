@@ -35,7 +35,7 @@
       const section=document.createElement('section');
       const heading=document.createElement('h3');
       heading.textContent=name;section.append(heading);
-      const choices=document.createElement('div');choices.className='segments';
+      const choices=document.createElement('div');choices.className=typography?'segments typefaces':'segments';
       for(const [value,title] of items){
         const b=document.createElement('button');b.textContent=title;
         if(typography)b.style.fontFamily=value;
@@ -74,7 +74,7 @@
     group('Police des titres','title',options,true);
     group('Texte courant','body',options,true);
     group('Graisse','weight',[[400,'Normal'],[700,'Gras']]);
-    const reset=document.createElement('button');reset.className='subtle';reset.textContent='Rétablir les réglages initiaux';
+    const reset=document.createElement('button');reset.className='subtle';reset.textContent='Réinitialiser les paramètres';
     reset.onclick=()=>{theme={...defaults};save();open()};
     box.append(reset);
     if(!dialog.open)dialog.showModal();
