@@ -194,3 +194,27 @@ test('Réponse locale limitée à des filtres autorisés',()=>{
   assert.equal(interpretLocal('["<b>texte</b>"]'),'');
   assert.equal(interpretLocal('invalide'),'');
 });
+
+test('profile survives a dropped listing and a later return',()=>{
+  const {remember}=require('../app.js');
+  const state={saved:['a'],liked:['b','a']};
+  const index=new Map(['a','b'].map(id=>[id,{title:id,venue:'Bruxelles',start:date}]));
+  state.memories=remember(state,index);
+  assert.equal(state.memories.length,2);
+  assert.deepEqual(remember(JSON.parse(JSON.stringify(state)),new Map()),state.memories);
+  index.get('a').title='Actualisé';
+  assert.equal(remember(state,index)[0].title,'Actualisé');
+  state.liked=[];
+  assert.equal(remember(state,index).length,1);
+});
+test('recover likes and saves without losing the malformed original',()=>{
+  const {readProfile}=require('../app.js');
+  const raw=JSON.stringify({saved:['a'],liked:['b'],custom:42});
+  const m=new Map([['profile',raw]]);
+  const v=readProfile({getItem:k=>m.get(k)??null,setItem:(k,x)=>m.set(k,x)},'profile',x=>{
+    if(!Array.isArray(x.custom))throw Error();
+    return x;
+  });
+  assert.deepEqual(v.saved,['a']);assert.deepEqual(v.liked,['b']);
+  assert.equal(m.get('profile-recovery'),raw);
+});

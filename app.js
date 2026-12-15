@@ -309,8 +309,8 @@ function select(index,state,{cat,period,query,free,date,now='',parsed,allowUnkno
   const from=filters.from? (filters.from<date?date:filters.from):period==='weekend' ? [date,offset(mondayDate,4)].sort()[1] : date;
   const to=filters.to|| (period==='all'?'9999-12-31':period==='today'?date:offset(mondayDate,6));
   const words=filters.words;
-  const hidden=new Set(state.hidden), saved=new Set(state.saved);
-  const personal=cat==='Pour toi', bookmarks=cat==='Enregistrés';
+  const hidden=new Set(state.hidden), saved=new Set(cat==='J’aime'?state.liked:state.saved);
+  const personal=cat==='Pour toi', bookmarks=cat==='Enregistrés'||cat==='J’aime';
   const weights=personal?profile(state,index):null;
   const day=+noon(date), list=[];
   for(const e of index.values()) {
@@ -467,7 +467,36 @@ function interpretLocal(text){
   }catch{return ''}
 }
 
-if(typeof module!=='undefined') module.exports={remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
+// Keep a small, private record even when the rolling feed drops a listing.
+function remember(state,index){
+  const old=new Map((state.memories||[]).map(m=>[m.id,m]));
+  const memories=[];
+  for(const id of new Set([...state.saved,...state.liked])){
+    const e=index.get(id)||old.get(id)||state.plans?.find(p=>p.id===id);
+    if(e) memories.push({id,title:e.title,venue:e.venue||'',start:e.sessions?.[0]?.start||e.start||''});
+  }
+  return memories;
+}
+function readProfile(store,key,validate){
+  const raw=store.getItem(key);
+  if(raw===null)return null;
+  try{return validate(JSON.parse(raw))}
+  catch{
+    // Never overwrite unreadable data without preserving the original.
+    const backup=key+'-recovery';
+    if(store.getItem(backup)===null)store.setItem(backup,raw);
+    const v=JSON.parse(raw);
+    if(!Array.isArray(v?.saved)&&!Array.isArray(v?.liked))throw Error();
+    const ids=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];
+    const clean={saved:ids(v.saved),liked:ids(v.liked),hidden:ids(v.hidden),custom:[],weights:{}};
+    for(const k of ['custom','weights','plans','follow','voter','polls','memories']){
+      if(!(k in v))continue;
+      try{validate({...clean,[k]:v[k]});clean[k]=v[k]}catch{}
+    }
+    return validate(clean);
+  }
+}
+if(typeof module!=='undefined') module.exports={remember,readProfile,remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
 if(typeof document!=='undefined') startApp();
 
 function swipeDismiss({x,y,handle},endX,endY){
@@ -500,11 +529,14 @@ function startApp() {
     const voter=typeof v.voter==='string'&&/^[a-f0-9-]{36}$/.test(v.voter)?v.voter:null;
     const polls=(Array.isArray(v.polls)?v.polls:[]).slice(0,20).filter(p=>p&&decodePoll('#choix='+encodeURIComponent(JSON.stringify([p.id,p.ids])))&&
       p.ballots&&typeof p.ballots==='object'&&!Array.isArray(p.ballots)&&Object.values(p.ballots).every(a=>Array.isArray(a)&&a.every(id=>p.ids.includes(id))));
-    return {plans,polls,voter,follow,liked:strings(v.liked)?[...new Set(v.liked)]:[],saved:[...new Set(v.saved)],hidden:[...new Set(v.hidden)],weights:v.weights,custom};
+    const memories=Array.isArray(v.memories)?v.memories.filter(m=>m&&strings([m.id,m.title,m.venue,m.start])):[];
+    return {memories,plans,polls,voter,follow,liked:strings(v.liked)?[...new Set(v.liked)]:[],saved:[...new Set(v.saved)],hidden:[...new Set(v.hidden)],weights:v.weights,custom};
   }
   let state=empty(),cat='Pour toi',period='all',limit=24,rows=[],ready=false,failed=false;
   let index=new Map(), imported=[], toastTimer, searchTimer, date=today();
-  try {state=validate(JSON.parse(localStorage.getItem(storage)))} catch {}
+  let locked=false;
+  try {state=readProfile(localStorage,storage,validate)||state}
+  catch {locked=true;notify('Profil illisible. Écriture suspendue. Exporte tes données avant de restaurer une copie.')}
   function notify(message, undo) {
     clearTimeout(toastTimer);
     const n=$('#notice');
@@ -519,7 +551,11 @@ function startApp() {
     toastTimer=setTimeout(()=>n.hidden=true,5500);
   }
   function persist(){
-    try {localStorage.setItem(storage,JSON.stringify(state));return true}
+    try {
+      if(locked)throw Error();
+      state.memories=remember(state,index);
+      localStorage.setItem(storage,JSON.stringify(state));return true
+    }
     catch {notify('Stockage indisponible sur cet appareil.');return false}
   }
   function rebuild(){
@@ -670,6 +706,25 @@ function startApp() {
     rows=focusRows(rows);
     const note=$('#criteria');
     note.replaceChildren();
+    if(cat==='Enregistrés'||cat==='J’aime'){
+      const likes=cat==='J’aime';
+      const switcher=document.createElement('button');
+      switcher.textContent=likes?'Enregistrés ('+state.saved.length+')':'J’aime ('+state.liked.length+')';
+      switcher.onclick=()=>{cat=likes?'Enregistrés':'J’aime';clear()};
+      note.append(switcher);
+      const absent=(likes?state.liked:state.saved).filter(id=>!index.has(id));
+      if(ready&&!failed&&absent.length){
+        const archive=document.createElement('details');
+        archive.innerHTML='<summary>Hors catalogue ('+absent.length+')</summary>';
+        const records=new Map((state.memories||[]).map(m=>[m.id,m]));
+        for(const id of absent){
+          const m=records.get(id), line=document.createElement('p');
+          line.textContent=m?[m.title,m.venue,m.start].filter(Boolean).join(' · '):'Ancienne fiche sans titre conservé';
+          archive.append(line);
+        }
+        note.append(archive);
+      }
+    }
     if(parsed.labels.length){
       const summary=document.createElement('span');
       summary.textContent=parsed.labels.concat(parsed.words).join(' · ');
@@ -983,7 +1038,7 @@ function startApp() {
   function refreshCard(row){
     const i=rows.indexOf(row), el=$('article[data-i="'+i+'"]');
     if(el) el.outerHTML=card(row,i);
-    if(cat==='Enregistrés'&&!state.saved.includes(row.e.id))render(false);
+    if(cat==='J’aime'||cat==='Enregistrés'&&!state.saved.includes(row.e.id))render(false);
   }
   function choice(t,label){
     return '<button data-t="'+esc(t)+'"'+active(state.weights[t]>0)+'>'+esc(label)+'</button>';
@@ -1206,13 +1261,16 @@ function startApp() {
       state.saved.push(id);persist();rebuild();dialog.close();cat='Enregistrés';clear();
     };
   };
-  $('#backup').onclick=()=>download('hors-champ-profil.json',JSON.stringify(state,null,2),'application/json');
+  $('#backup').onclick=()=>download('hors-champ-profil.json',locked?localStorage.getItem(storage):JSON.stringify(state,null,2),'application/json');
   $('#restore').onchange=async ev=>{
     const f=ev.target.files[0]; if(!f)return;
     try{
       const data=validate(JSON.parse(await f.text()));
       if(confirm('Remplacer les favoris, agenda, sorties personnelles et goûts de cet appareil ?')){
-        state=data;persist();rebuild();clear();
+        const previous=state, wasLocked=locked;
+        state=data;locked=false;rebuild();
+        if(!persist()){state=previous;locked=wasLocked;rebuild()}
+        clear();
       }
     }catch{notify('Fichier de sauvegarde invalide.')}
     ev.target.value='';
@@ -1234,6 +1292,8 @@ function startApp() {
       $('#source').innerHTML='Sources directes et <a href="https://www.visit.brussels/fr/visiteurs/agenda" target="_blank" rel="noopener noreferrer">agenda.brussels / visit.brussels</a> · Collecte du '+stamp+(validDay(data.through)?' · Jusqu’au '+long.format(noon(data.through)):'');
     }
     rebuild();
+    if(!locked && (state.saved.length||state.liked.length) &&
+       JSON.stringify(remember(state,index))!==JSON.stringify(state.memories))persist();
   }).catch(()=>{failed=true}).finally(()=>{ready=true;render();receive()});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
