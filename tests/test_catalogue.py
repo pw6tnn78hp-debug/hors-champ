@@ -95,3 +95,28 @@ class Catalogue(unittest.TestCase):
             with patch.object(api,'request',side_effect=[response(1),response(1)]):
                 with self.assertRaises(RuntimeError): api.main()
             self.assertEqual(saved,target.read_bytes())
+
+
+class OfficialContent(unittest.TestCase):
+    def test_links(self):
+        x={'translations':{'fr':{'website':'https://example.org/fr/',
+          'agenda_url':'https://visit.brussels/fr/visitors/agenda/event-detail.5700027653',
+          'boxoffice_url':'https://tickets.example.org/123'}}}
+        links=api.links(x,'Festival Anima')
+        self.assertEqual(links['page'],'https://www.visit.brussels/fr/visiteurs/agenda/event-detail.Festival-Anima.5700027653')
+        self.assertEqual(links['tickets'],'https://tickets.example.org/123')
+        self.assertEqual(links['homepage'],'https://example.org/fr/')
+        x['translations']['fr']['website']='https://example.org/fr/programme/anima'
+        self.assertEqual(api.links(x,'Anima')['page'],x['translations']['fr']['website'])
+
+    def test_media(self):
+        media={'type':'Photo','link':'https://example.org/1.jpg','translations':{'fr':{'copyright':'© Test'}}}
+        self.assertEqual(api.picture({'media':[{'type':'video','link':'https://example.org/play'},media]})['credit'],'© Test')
+        self.assertEqual(api.picture({'media':dict(media,link='javascript:alert(1)')}),{})
+        self.assertEqual(api.picture({'media':media})['image'],media['link'])
+
+    def test_session_links(self):
+        a,b=event(tickets='https://example.org/a',description='film'),event(2,time='22:00',description='film')
+        e,=catalogue(a,b)
+        self.assertEqual(e['tickets'],a['tickets'])
+        self.assertEqual(e['sessions'][1]['tickets'],'')

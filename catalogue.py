@@ -107,6 +107,9 @@ def legacy_labels(e):
     return [t for t in labs if t not in ('artisanat', 'scene', 'culture', 'concerts', 'festivals', 'nuit')]
 
 
+SESSION_FIELDS = ('page','agenda','tickets','homepage','finish')
+
+
 def pack(rows, today, stamp):
     limit = horizon(today).isoformat()
     groups, excluded, beyond, duplicates = {}, 0, 0, 0
@@ -150,6 +153,11 @@ def pack(rows, today, stamp):
             match = group[digest] = dict(id='hc-'+digest, title=e['title'], venue=e['venue'],
                 city=e['city'], performers=e['performers'], description=desc, categories=[],
                 tags=[], slots={}, sources=set(), signatures=set(), links=set())
+        if e.get('image') and not match.get('image'):
+            match.update(image=e['image'], credit=e.get('credit',''))
+        for field in ('address','full'):
+            if len(e.get(field,''))>len(match.get(field,'')):
+                match[field]=e[field]
         match['sources'].add(source)
         match['signatures'].add(signature)
         match['links'].add(url)
@@ -164,11 +172,14 @@ def pack(rows, today, stamp):
             old = slots[slot]
             old['soldout'] |= e['soldout']
             old['url'] = old['url'] or url
+            for field in SESSION_FIELDS:
+                old[field]=old[field] or e.get(field,'')
             if old['price'] != e['price']:
                 old['price'] = None
         else:
             slots[slot] = dict(start=e['start'], end=e['end'], time=e['time'],
-                               soldout=e['soldout'], price=e['price'], url=url)
+                               soldout=e['soldout'], price=e['price'], url=url,
+                               **{f:e.get(f,'') for f in SESSION_FIELDS})
     events = []
     for group in groups.values():
         for v in group.values():
@@ -176,10 +187,11 @@ def pack(rows, today, stamp):
             for field in ('sources', 'signatures', 'links'):
                 del v[field]
             sessions = [slots[k] for k in sorted(slots)]
-            for field in ('url', 'price', 'soldout'):
-                v[field] = sessions[0][field]
+            for field in ('url', 'price', 'soldout', *SESSION_FIELDS):
+                if field not in SESSION_FIELDS or sessions[0][field]:
+                    v[field] = sessions[0][field]
                 for s in sessions:
-                    if s[field] == v[field]:
+                    if s[field] == v.get(field,''):
                         del s[field]
             for s in sessions:
                 if s['end'] == s['start']:
