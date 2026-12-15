@@ -309,8 +309,8 @@ function select(index,state,{cat,period,query,free,date,now='',parsed,allowUnkno
   const from=filters.from? (filters.from<date?date:filters.from):period==='weekend' ? [date,offset(mondayDate,4)].sort()[1] : date;
   const to=filters.to|| (period==='all'?'9999-12-31':period==='today'?date:offset(mondayDate,6));
   const words=filters.words;
-  const hidden=new Set(state.hidden), saved=new Set(state.saved);
-  const personal=cat==='Pour toi', bookmarks=cat==='Enregistrés';
+  const hidden=new Set(state.hidden), saved=new Set(cat==='J’aime'?state.liked:state.saved);
+  const personal=cat==='Pour toi', bookmarks=cat==='Enregistrés'||cat==='J’aime';
   const weights=personal?profile(state,index):null;
   const day=+noon(date), list=[];
   for(const e of index.values()) {
@@ -354,7 +354,14 @@ function brusselsTime(day,hour) {
 function external(s) {
   const links=[], seen=new Set();
   const booking=/^https?:\/\/(?:tickets?\.|(?:www\.)?feverup\.com\/)|\/(?:book-tickets|subscribe|billetterie)(?:[.?/]|$)/i.test(s.page||'');
-  const primary=safeURL(!booking&&s.page)||safeURL(s.agenda)||safeURL(s.page)||safeURL(s.url)||safeURL(s.homepage);
+  const organizer=[s.page,s.url].map(safeURL).find(href=>{
+    if(!href)return false;
+    const u=new URL(href);
+    return !/(^|[.])visit[.]brussels$/.test(u.hostname) &&
+      !/^\/(?:[a-z]{2}\/?)?(?:agenda|events|tickets|home|programme|calendar|index\.php)?\/?$/i.test(u.pathname) &&
+      (href===safeURL(s.page)||href!==safeURL(s.tickets));
+  });
+  const primary=organizer||safeURL(s.agenda)||safeURL(s.page)||safeURL(s.url)||safeURL(s.homepage);
   const visit=primary&&/(^|[.])visit[.]brussels$/.test(new URL(primary).hostname);
   for(const [label,url] of [[visit?'Visit Brussels':booking&&primary===s.page?'Réserver':'Site',primary],
       ['Billets',s.tickets|| (booking?s.page:'')]]){
@@ -467,12 +474,51 @@ function interpretLocal(text){
   }catch{return ''}
 }
 
-if(typeof module!=='undefined') module.exports={remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
+// Keep a small, private record even when the rolling feed drops a listing.
+function remember(state,index){
+  const old=new Map((state.memories||[]).map(m=>[m.id,m]));
+  const memories=[];
+  for(const id of new Set([...state.saved,...state.liked])){
+    const e=index.get(id)||old.get(id)||state.plans?.find(p=>p.id===id);
+    if(e) memories.push({id,title:e.title,venue:e.venue||'',start:e.sessions?.[0]?.start||e.start||''});
+  }
+  return memories;
+}
+function readProfile(store,key,validate){
+  const raw=store.getItem(key);
+  if(raw===null)return null;
+  try{return validate(JSON.parse(raw))}
+  catch{
+    // Never overwrite unreadable data without preserving the original.
+    const backup=key+'-recovery';
+    if(store.getItem(backup)===null)store.setItem(backup,raw);
+    const v=JSON.parse(raw);
+    if(!Array.isArray(v?.saved)&&!Array.isArray(v?.liked))throw Error();
+    const ids=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];
+    const clean={saved:ids(v.saved),liked:ids(v.liked),hidden:ids(v.hidden),custom:[],weights:{}};
+    for(const k of ['custom','weights','plans','follow','voter','polls','memories']){
+      if(!(k in v))continue;
+      try{validate({...clean,[k]:v[k]});clean[k]=v[k]}catch{}
+    }
+    return validate(clean);
+  }
+}
+if(typeof module!=='undefined') module.exports={toolbarState,usablePhoto,remember,readProfile,remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
 if(typeof document!=='undefined') startApp();
 
-function swipeDismiss({x,y,handle},endX,endY){
+function toolbarState(prev,y){
+  const dy=y-prev.y;
+  const travel=dy*prev.travel<0?dy:prev.travel+dy;
+  const away=y>20 && (prev.away?travel>-120:y>70 && travel>32);
+  return {y,travel,away};
+}
+function usablePhoto(url){
+  return url.startsWith('https://') &&
+    !/(?:^|[/_.-])(?:placeholder|no[-_]?image|blank|spacer|transparent|default[-_]?image|missing)(?:[_.-]|$)/i.test(new URL(url).pathname);
+}
+function swipeDismiss({x,y,handle},endX,endY,elapsed=Infinity){
   const dy=endY-y;
-  if(Math.abs(dy)<72 || Math.abs(dy)<Math.abs(endX-x)*1.6)return false;
+  if(Math.abs(dy)<(elapsed<170?42:72) || Math.abs(dy)<Math.abs(endX-x)*1.6)return false;
   return !!handle;
 }
 
@@ -500,11 +546,14 @@ function startApp() {
     const voter=typeof v.voter==='string'&&/^[a-f0-9-]{36}$/.test(v.voter)?v.voter:null;
     const polls=(Array.isArray(v.polls)?v.polls:[]).slice(0,20).filter(p=>p&&decodePoll('#choix='+encodeURIComponent(JSON.stringify([p.id,p.ids])))&&
       p.ballots&&typeof p.ballots==='object'&&!Array.isArray(p.ballots)&&Object.values(p.ballots).every(a=>Array.isArray(a)&&a.every(id=>p.ids.includes(id))));
-    return {plans,polls,voter,follow,liked:strings(v.liked)?[...new Set(v.liked)]:[],saved:[...new Set(v.saved)],hidden:[...new Set(v.hidden)],weights:v.weights,custom};
+    const memories=Array.isArray(v.memories)?v.memories.filter(m=>m&&strings([m.id,m.title,m.venue,m.start])):[];
+    return {memories,plans,polls,voter,follow,liked:strings(v.liked)?[...new Set(v.liked)]:[],saved:[...new Set(v.saved)],hidden:[...new Set(v.hidden)],weights:v.weights,custom};
   }
   let state=empty(),cat='Pour toi',period='all',limit=24,rows=[],ready=false,failed=false;
   let index=new Map(), imported=[], toastTimer, searchTimer, date=today();
-  try {state=validate(JSON.parse(localStorage.getItem(storage)))} catch {}
+  let locked=false;
+  try {state=readProfile(localStorage,storage,validate)||state}
+  catch {locked=true;notify('Profil illisible. Écriture suspendue. Exporte tes données avant de restaurer une copie.')}
   function notify(message, undo) {
     clearTimeout(toastTimer);
     const n=$('#notice');
@@ -519,7 +568,11 @@ function startApp() {
     toastTimer=setTimeout(()=>n.hidden=true,5500);
   }
   function persist(){
-    try {localStorage.setItem(storage,JSON.stringify(state));return true}
+    try {
+      if(locked)throw Error();
+      state.memories=remember(state,index);
+      localStorage.setItem(storage,JSON.stringify(state));return true
+    }
     catch {notify('Stockage indisponible sur cet appareil.');return false}
   }
   function rebuild(){
@@ -546,14 +599,14 @@ function startApp() {
   }
   function picture(e,detail=false) {
     const url=safeURL(e.image);
-    if(!url.startsWith('https://')||document.body.classList.contains('no-images')) return '';
+    if(!usablePhoto(url)||document.body.classList.contains('no-images')) return '';
     const src=new URL(url);
     if(src.hostname==='agendabrussels2.imgix.net' && !src.search){
       src.searchParams.set('w',detail?'1050':'460');
       src.searchParams.set('auto','format,compress');
       src.searchParams.set('fit','max');
     }
-    return '<figure><img alt="" decoding="async" referrerpolicy="no-referrer" loading="'+(detail?'eager':'lazy')+'" src="'+esc(src.href)+'">'+
+    return '<figure class="pending"><img alt="" decoding="async" referrerpolicy="no-referrer" loading="'+(detail?'eager':'lazy')+'" src="'+esc(src.href)+'">'+
       (detail && e.credit?'<figcaption>'+esc(e.credit)+'</figcaption>':'')+'</figure>';
   }
   function card({e,s,slots,reason},i) {
@@ -562,7 +615,7 @@ function startApp() {
     const desc=e.description && norm(e.description)!==norm(e.title)?e.description:'';
     const img=document.body.classList.contains('compact')?'':picture(e);
     const meta=[focusMode==='ending'?'Dernière date · '+dd(lastChance(e,date)):'',e.venue,e.city,s.soldout?'Complet':'',slots.length>1?slots.length+' séances':price(s)].filter(Boolean);
-    return '<article data-i="'+i+'" class="'+(img?'illustrated':'')+'">'+
+    return '<article data-i="'+i+'" >'+
       '<div class="date"><span class="day">'+(range?'Jusqu’au':weekday.format(noon(s.start)))+'</span>'+
       '<span class="num">'+dd(range?s.end:s.start)+'</span><span class="time">'+esc(range?'':time(s))+'</span></div>'+
       img+'<div class="info"><div class="summary"><span class="kind">'+esc(e.categories.join(' · '))+'</span>'+
@@ -670,6 +723,25 @@ function startApp() {
     rows=focusRows(rows);
     const note=$('#criteria');
     note.replaceChildren();
+    if(cat==='Enregistrés'||cat==='J’aime'){
+      const likes=cat==='J’aime';
+      const switcher=document.createElement('button');
+      switcher.textContent=likes?'Enregistrés ('+state.saved.length+')':'J’aime ('+state.liked.length+')';
+      switcher.onclick=()=>{cat=likes?'Enregistrés':'J’aime';clear()};
+      note.append(switcher);
+      const absent=(likes?state.liked:state.saved).filter(id=>!index.has(id));
+      if(ready&&!failed&&absent.length){
+        const archive=document.createElement('details');
+        archive.innerHTML='<summary>Hors catalogue ('+absent.length+')</summary>';
+        const records=new Map((state.memories||[]).map(m=>[m.id,m]));
+        for(const id of absent){
+          const m=records.get(id), line=document.createElement('p');
+          line.textContent=m?[m.title,m.venue,m.start].filter(Boolean).join(' · '):'Ancienne fiche sans titre conservé';
+          archive.append(line);
+        }
+        note.append(archive);
+      }
+    }
     if(parsed.labels.length){
       const summary=document.createElement('span');
       summary.textContent=parsed.labels.concat(parsed.words).join(' · ');
@@ -927,19 +999,55 @@ function startApp() {
   document.addEventListener('keydown',ev=>{if(ev.key==='Tab')dialog.classList.add('keyboard')},true);
   document.addEventListener('pointerdown',()=>dialog.classList.remove('keyboard'),true);
   $('#close').onclick=()=>dialog.close();
-  let swipe;
-  dialog.addEventListener('touchstart',ev=>{
+  const toolbar=$('.toolbar');
+  let bar=toolbarState({y:0,travel:0,away:false},scrollY);
+  function trackBar(){
+    if(dialog.open)return;
+    const y=Math.max(0,Math.min(scrollY,document.documentElement.scrollHeight-innerHeight));
+    bar=toolbarState(bar,y);
+    toolbar.classList.toggle('away',bar.away);
+  }
+  window.addEventListener('scroll',trackBar,{passive:true});
+  trackBar();
+
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let swipe, motion;
+  function settle(dismiss=false){
     swipe=null;
-    if(!['event','settings','taste'].includes(dialog.dataset.kind)||ev.touches.length!==1||
-       ev.target.closest('button,a,input,select,.slotList'))return;
+    const current=dialog.style.transform;
+    dialog.style.transform='';
+    if(!current||reduced.matches||!dialog.animate){
+      if(dismiss)dialog.close();
+      return;
+    }
+    const sign=current.includes('(-')?-1:1;
+    const end=dismiss?'translateY('+sign*innerHeight+'px)':'translateY(0)';
+    motion=dialog.animate([{transform:current},{transform:end}],
+      {duration:dismiss?190:165,easing:'cubic-bezier(.22,.7,.25,1)',fill:'forwards'});
+    motion.onfinish=()=>{
+      motion.cancel();motion=null;
+      if(dismiss&&dialog.open)dialog.close();
+    };
+  }
+  dialog.addEventListener('close',()=>{
+    swipe=null;motion?.cancel();motion=null;dialog.style.transform='';
+  });
+  dialog.addEventListener('touchstart',ev=>{
+    if(ev.touches.length!==1){if(swipe)settle();return}
+    if(motion||!ev.target.closest('.head')||ev.target.closest('button'))return;
     const t=ev.touches[0];
-    swipe={x:t.clientX,y:t.clientY,handle:!!ev.target.closest('.head')};
+    swipe={x:t.clientX,y:t.clientY,handle:true,start:ev.timeStamp};
   },{passive:true});
-  dialog.addEventListener('touchcancel',()=>swipe=null,{passive:true});
+  dialog.addEventListener('touchmove',ev=>{
+    if(!swipe||reduced.matches)return;
+    const t=ev.touches[0],dy=t.clientY-swipe.y;
+    if(Math.abs(dy)<Math.abs(t.clientX-swipe.x))return;
+    dialog.style.transform='translateY('+dy+'px)';
+  },{passive:true});
+  dialog.addEventListener('touchcancel',()=>{if(swipe)settle()},{passive:true});
   dialog.addEventListener('touchend',ev=>{
     const t=ev.changedTouches[0];
-    if(swipe && t && swipeDismiss(swipe,t.clientX,t.clientY))dialog.close();
-    swipe=null;
+    if(swipe)settle(t&&swipeDismiss(swipe,t.clientX,t.clientY,ev.timeStamp-swipe.start));
   },{passive:true});
 
   function show(html,kind=''){
@@ -983,7 +1091,7 @@ function startApp() {
   function refreshCard(row){
     const i=rows.indexOf(row), el=$('article[data-i="'+i+'"]');
     if(el) el.outerHTML=card(row,i);
-    if(cat==='Enregistrés'&&!state.saved.includes(row.e.id))render(false);
+    if(cat==='J’aime'||cat==='Enregistrés'&&!state.saved.includes(row.e.id))render(false);
   }
   function choice(t,label){
     return '<button data-t="'+esc(t)+'"'+active(state.weights[t]>0)+'>'+esc(label)+'</button>';
@@ -1206,19 +1314,31 @@ function startApp() {
       state.saved.push(id);persist();rebuild();dialog.close();cat='Enregistrés';clear();
     };
   };
-  $('#backup').onclick=()=>download('hors-champ-profil.json',JSON.stringify(state,null,2),'application/json');
+  $('#backup').onclick=()=>download('hors-champ-profil.json',locked?localStorage.getItem(storage):JSON.stringify(state,null,2),'application/json');
   $('#restore').onchange=async ev=>{
     const f=ev.target.files[0]; if(!f)return;
     try{
       const data=validate(JSON.parse(await f.text()));
       if(confirm('Remplacer les favoris, agenda, sorties personnelles et goûts de cet appareil ?')){
-        state=data;persist();rebuild();clear();
+        const previous=state, wasLocked=locked;
+        state=data;locked=false;rebuild();
+        if(!persist()){state=previous;locked=wasLocked;rebuild()}
+        clear();
       }
     }catch{notify('Fichier de sauvegarde invalide.')}
     ev.target.value='';
   };
   document.addEventListener('visibilitychange',()=>{if(!document.hidden && (date!==today()||focusMode==="tonight")) render(false)});
   document.addEventListener('hc-layout',()=>draw());
+  document.addEventListener('load',ev=>{
+    const img=ev.target;
+    if(!(img instanceof HTMLImageElement))return;
+    const figure=img.closest('figure.pending');
+    if(!figure)return;
+    if(img.naturalWidth<16||img.naturalHeight<16){figure.remove();return}
+    figure.classList.remove('pending');
+    figure.closest('article')?.classList.add('illustrated');
+  },true);
   document.addEventListener('error',ev=>{
     const img=ev.target;
     if(img instanceof HTMLImageElement){
@@ -1234,6 +1354,8 @@ function startApp() {
       $('#source').innerHTML='Sources directes et <a href="https://www.visit.brussels/fr/visiteurs/agenda" target="_blank" rel="noopener noreferrer">agenda.brussels / visit.brussels</a> · Collecte du '+stamp+(validDay(data.through)?' · Jusqu’au '+long.format(noon(data.through)):'');
     }
     rebuild();
+    if(!locked && (state.saved.length||state.liked.length) &&
+       JSON.stringify(remember(state,index))!==JSON.stringify(state.memories))persist();
   }).catch(()=>{failed=true}).finally(()=>{ready=true;render();receive()});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
