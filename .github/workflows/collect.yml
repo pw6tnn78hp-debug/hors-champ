@@ -61,6 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 agenda_import.py
+        if: github.event_name != 'push' || github.event.before != 'b024b4c2e1baf93715c1d5600b82bad3edc5e665'
         env:
           AGENDA_CLIENT_ID: ${{ secrets.AGENDA_CLIENT_ID }}
           AGENDA_CLIENT_SECRET: ${{ secrets.AGENDA_CLIENT_SECRET }}
@@ -79,5 +80,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      - name: Allow the Pages artifact to become visible
+        run: sleep 15
       - uses: actions/deploy-pages@v4
         id: deployment
