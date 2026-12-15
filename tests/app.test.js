@@ -124,3 +124,35 @@ test('Film vendredi soir filtre les horaires sans chercher le mot soir',()=>{
   assert.deepEqual(results[0].slots.map(s=>s.time),['18:00','21:20']);
   assert.equal(parseSearch('cinéma ce soir',date).from,date);
 });
+test('Horaires et expressions en français',()=>{
+  assert.equal(list({query:'un concert de jazz après 19h'}).length,1);
+  assert.equal(list({query:'concert avant 21h'}).length,0);
+  assert.equal(list({query:'concert vers 20h30'}).length,1);
+  assert.equal(list({query:'film ce matin'}).length,1);
+  assert.equal(list({query:'concert à 25h'}).length,0);
+  assert.equal(parseSearch('après-demain',date).from,'2026-12-17');
+});
+test('Genres, nature de la sortie et lieu',()=>{
+  const a=prepare({...b,title:'One-man-show de Louise',categories:['Scène'],tags:['humour']});
+  assert.ok(a.themes.includes('solo'));
+  const parsed=parseSearch('one man show',date);
+  const opts={cat:'Scène',date,period:'all',parsed};
+  parsed.venue=a.venue;
+  assert.equal(select(new Map([[a.id,a]]),state,opts).length,1);
+  parsed.venue='Autre salle';
+  assert.equal(select(new Map([[a.id,a]]),state,opts).length,0);
+});
+test('Une seule page informative, billets distincts',()=>{
+  const page='https://test.be/sortie',agenda='https://www.visit.brussels/fr/agenda/test';
+  assert.deepEqual(external({page,agenda,tickets:page}).map(l=>l.href),[page]);
+  assert.deepEqual(external({page:'javascript:alert(1)',agenda}).map(l=>l.href),[agenda]);
+});
+test('Sélection hebdomadaire variée et sans séance complète',()=>{
+  const {weekly}=require('../app.js');
+  const data=new Map(Array.from({length:9},(_,i)=>[i,prepare({...b,id:i,title:'Test '+i,venue:'Salle '+i,tags:i<3?['jazz']:[],sessions:[{start:date,time:'20:00',soldout:i===0}]})]));
+  const picks=weekly(data,{...state,weights:{jazz:4}},date,'19:00',()=>.5);
+  assert.deepEqual(picks.map(p=>p.label),['Temps fort','Temps fort','Pour toi','Pour toi','Hors de tes habitudes']);
+  assert.equal(new Set(picks.map(p=>p.e.id)).size,5);
+  assert.ok(picks.every(p=>!p.s.soldout));
+  assert.equal(weekly(data,state,date,'21:00').length,0);
+});

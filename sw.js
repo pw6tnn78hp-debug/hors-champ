@@ -1,4 +1,4 @@
-const cacheName='hc-preview-2.4';
+const cacheName='hc-preview-3.0';
 const assets=['./','index.html','app.js','appearance.js','manifest.json','icon.png'];
 self.addEventListener('install',event=>event.waitUntil(
   caches.open(cacheName).then(cache=>cache.addAll(assets))

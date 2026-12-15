@@ -31,6 +31,66 @@ function displaySlots(slots) {
   return [{...first,time:'',end,uncertain:true}];
 }
 
+const themes={
+  cinema:'Cinéma',scene:'Scène',festivals:'Festivals',concerts:'Concerts',art:'Art',
+  cineclub:'Ciné-club',documentaire:'Documentaire',courtmetrage:'Court métrage',festivalcinema:'Festival cinéma',
+  theatre:'Théâtre',humour:'Humour',solo:'One-man-show',standup:'Stand-up',danse:'Danse',opera:'Opéra',
+  classique:'Classique',jazz:'Jazz',rock:'Rock',electro:'Électro',techno:'Techno',clubbing:'Clubbing',
+  exposition:'Exposition',photo:'Photo',architecture:'Architecture',design:'Design',vernissage:'Vernissage',
+  litterature:'Littérature',visite:'Visite',conference:'Conférence',ceramique:'Céramique',artisanat:'Artisanat',
+  animation:'Animation',comedie:'Comédie',drame:'Drame',thriller:'Thriller',horreur:'Horreur',sf:'Science-fiction',
+  famille:'Famille',peinture:'Peinture',dessin:'Dessin',hiphop:'Hip-hop',pop:'Pop',impro:'Improvisation'
+};
+const clues={
+  solo:/\b(?:one (?:wo)?man show|seul[e]? en scene|spectacle solo)\b/,
+  standup:/\bstand ?up\b/,impro:/\bimpro(?:visation)?\b/,
+  animation:/\b(?:films? d animation|animation films?|dessins? animes?|anime japonais)\b/,
+  comedie:/\bcomedie\b/,drame:/\b(?:drame|drama)\b/,thriller:/\bthriller\b/,horreur:/\b(?:horreur|horror)\b/,
+  sf:/\bscience fiction\b/,famille:/\b(?:en famille|jeune public|pour enfants)\b/,
+  peinture:/\bpeinture\b/,dessin:/\bdessin\b/,hiphop:/\bhip hop\b/,pop:/\bpop\b/
+};
+function inferThemes(e,groups,tags){
+  const copy=norm([e.title,e.description,e.full].join(' ')).replace(/[^a-z0-9]+/g,' ');
+  const result=tags.filter(t=>Object.hasOwn(themes,t));
+  for(const [key,re] of Object.entries(clues)){
+    if(['animation','drame','thriller','sf','horreur'].includes(key)&&!groups.includes('Cinéma'))continue;
+    if(['solo','standup','impro'].includes(key)&&!groups.includes('Scène'))continue;
+    if(re.test(copy))result.push(key);
+  }
+  return [...new Set(result)];
+}
+function weekly(index,state,date,now='',random=Math.random){
+  const candidates=select(index,state,{cat:'Tous',period:'week',query:'',date})
+    .map(r=>{
+      const slots=r.slots.filter(s=>!s.soldout&&!s.uncertain&&
+        !(s.start===date&&s.end===date&&s.time&&s.time!=='00:00'&&s.time<now));
+      return {...r,s:slots[0],slots};
+    }).filter(r=>r.s);
+  const weights=profile(state,index),chosen=[],places=new Set(),disciplines=new Set(),titles=new Set();
+  for(const r of candidates){
+    rank(r,new Map(),+noon(date));
+    const neutral=r.score;
+    r.base=neutral+(r.e.image?1:0)+(r.e.full?1:0)+(r.e.categories.includes('Festivals')?1:0);
+    rank(r,weights,+noon(date));
+    r.affinity=r.score-neutral;
+  }
+  function pick(label,value){
+    let best,score=-Infinity;
+    for(const r of candidates){
+      if(titles.has(norm(r.e.title)))continue;
+      const n=value(r)+random()*2.5-(places.has(r.e.venue)?5:0)-(disciplines.has(r.e.categories[0])?1:0);
+      if(n>score){best=r;score=n}
+    }
+    if(!best)return;
+    titles.add(norm(best.e.title));places.add(best.e.venue);disciplines.add(best.e.categories[0]);
+    chosen.push({...best,label:label==='Pour toi'&&!best.reason?'À explorer':label});
+  }
+  for(let i=0;i<2;i++)pick('Pour toi',r=>r.affinity>0?10+r.affinity:0);
+  for(let i=0;i<2;i++)pick('Temps fort',r=>r.base);
+  pick('Hors de tes habitudes',r=>-Math.abs(r.affinity)-(disciplines.has(r.e.categories[0])?8:0));
+  return [...chosen.slice(2,4),...chosen.slice(0,2),...chosen.slice(4)];
+}
+
 function prepare(e) {
   const groups=[...new Set(e.categories.map(c=>c==='Artisanat'?'Ateliers':c))];
   const tags = [...new Set([...e.tags,...e.categories,...groups].map(tag).filter(Boolean))];
@@ -42,7 +102,7 @@ function prepare(e) {
     page:s.page ?? e.page, agenda:s.agenda ?? e.agenda, finish:s.finish ?? e.finish,
     tickets:s.tickets ?? e.tickets, homepage:s.homepage ?? e.homepage
   }));
-  return {...e,categories:groups,cityKey:norm(e.city),text,tags,sessions:displaySlots(sessions)};
+  return {...e,themes:inferThemes(e,groups,tags),categories:groups,cityKey:norm(e.city),text,tags,sessions:displaySlots(sessions)};
 }
 
 function profile(state, index) {
@@ -125,6 +185,7 @@ const monthPattern=new RegExp('\\b(?:(\\d{1,2})(?:er)?(?: (?:et|au) (\\d{1,2}))?
 const shortDate=d=>d.slice(8)+'/'+d.slice(5,7);
 function parseSearch(input,day){
   let q=norm(input).replace(/[’'–-]/g,' ').replace(/(\d),(\d)/g,'$1.$2').replace(/[,;!?]/g,' ').replace(/\s+/g,' ').trim();
+  q=q.replace(/\b(?:ce que je peux voir|qu est ce qu il y a|est ce qu il y a|as tu|aurais tu|donne moi|propose moi|montre moi|envie de|j ai envie d|j ai envie de|il y a)\b/g,' ').replace(/\s+/g,' ').trim();
   const result={labels:[],words:[],cats:[],from:'',to:'',max:null,strict:false,onlyFree:false};
   const mark=x=>result.labels.push(x);
   const take=(pattern,fn)=>{const m=q.match(pattern);if(m){fn(m);q=q.replace(m[0],' ').replace(/\s+/g,' ').trim()}};
@@ -138,6 +199,21 @@ function parseSearch(input,day){
     const nearby=/^(?:autour|pres|proche|aux)/.test(m[1]||'');
     result.cities=new Set([result.city,...(nearby?zones[result.city].split(','):[])].map(norm));
     mark(nearby?result.city+' et alentours':result.city);
+  });
+  take(/\b(?:a partir de|apres|avant|vers|a) (\d{1,2})\s*h(?:\s*(\d{2}))?\b/,m=>{
+    const n=Number(m[1])*60+Number(m[2]||0);
+    if(+m[1]>23||Number(m[2]||0)>59){result.invalid=true;mark('Heure invalide');return}
+    const near=m[0].startsWith('vers'),before=m[0].startsWith('avant');
+    result.min=before?0:near?n-30:n+Number(m[0].startsWith('apres'));
+    result.maxTime=before?n:near?n+31:m[0].startsWith('a ' )&&!m[0].startsWith('a partir')?n+1:1440;
+    mark((near?m[0]+' (± 30 min)':m[0]).replace(/^apres/,'Après').replace(/^a /,'À '));
+  });
+  take(/\b(?:cet |l )?(matin|apres midi)\b/,m=>{
+    result.part=m[1];mark(m[1]==='matin'?'Matin':'Après-midi');
+    if(m[0].startsWith('cet ')){result.from=result.to=day;mark(shortDate(day))}
+  });
+  take(/\b(?:one (?:wo)?man show|stand up|seul(?:e)? en scene)\b/,m=>{
+    result.theme=m[0]==='stand up'?'standup':'solo';mark(themes[result.theme])
   });
   const weekend=/\bweek ?end\b/.test(q);
   const next=/\b(?:week ?end prochain|prochain week ?end)\b/.test(q);
@@ -160,6 +236,7 @@ function parseSearch(input,day){
   });
   if(!result.from && !result.invalid){
     if(weekend)week(offset(day,next?7:0));
+    else if(/\bapres demain\b/.test(q))take(/\bapres demain\b/,()=>setDates(offset(day,2),offset(day,2)));
     else if(/\bdemain\b/.test(q))take(/\bdemain\b/,()=>setDates(offset(day,1),offset(day,1)));
     else if(/\baujourd hui\b/.test(q))take(/\baujourd hui\b/,()=>setDates(day,day));
     else take(/\bcette semaine\b/,()=>setDates(day,offset(monday(day),6)));
@@ -179,19 +256,27 @@ function parseSearch(input,day){
   for(const [re,c] of [
     [/(?<!#)\b(?:expos?|expositions?)(?: d art)?\b/,'Art'],
     [/(?<!#)\b(?:concerts?)\b/,'Concerts'],
-    [/(?<!#)\b(?:films?|cinema|cine)\b/,'Cinéma'],
+    [/(?<!#)\b(?:films?|cinema|cine|projections?)\b/,'Cinéma'],
     [/(?<!#)\b(?:ateliers?|cours|formations?|stages?)\b/,'Ateliers'],
     [/(?<!#)\b(?:festivals?)\b/,'Festivals'],
     [/(?<!#)\b(?:soirees?|clubbing)\b/,'Nuit'],
     [/(?<!#)\b(?:spectacles?)\b/,'Scène']
   ])take(re,()=>{result.cats.push(c);mark(c)});
+  if(!result.from&&/\bce matin\b/.test(norm(input)))setDates(day,day);
   if(result.labels.length){
-    q=q.replace(/\b(?:je|j|aimerais|voudrais|souhaite|veux|peux|tu|me|moi|on|nous|cherche|recherche|trouve|trouver|voir|sortir|faire|quoi|que|quel|quelle|quels|quelles|y|a|t|il|ou|pour|avec|vers|en|sur|dans|le|la|l|les|une?|des|du|au|aux|de|d|ce|cette|ces|est|et|sorties?|evenements?)\b/g,' ');
+    q=q.replace(/\b(?:je|j|aimerais|voudrais|souhaite|veux|peux|tu|me|moi|on|nous|cherche|recherche|trouve|trouver|voir|sortir|faire|quoi|que|quel|quelle|quels|quelles|y|a|t|il|ou|pour|avec|vers|en|sur|dans|le|la|l|les|une?|des|du|au|aux|de|d|ce|cette|ces|est|et|sorties?|evenements?|aller|regarder|possible|plutot|quelque|chose|aujourd|hui|aupres|chez|bon|bonne)\b/g,' ');
   } else q=norm(input);
   result.words=q.trim().split(/\s+/).filter(Boolean);
   return result;
 }
 
+function matchesTime(s,f){
+  if(!f.evening&&!f.part&&f.min==null)return true;
+  if(s.start!==s.end||!s.time||s.time==='00:00')return false;
+  const n=Number(s.time.slice(0,2))*60+Number(s.time.slice(3,5));
+  return (!f.evening||n>=1080)&&(!f.part||(f.part==='matin'?n<720:n>=720&&n<1080))
+    && (f.min==null||n>=f.min&&n<f.maxTime);
+}
 function matchesBudget(s,filters,allowUnknown){
   if(filters.onlyFree && s.price!==0)return false;
   if(filters.max===null)return true;
@@ -230,12 +315,13 @@ function select(index,state,{cat,period,query,free,date,now='',parsed,allowUnkno
   for(const e of index.values()) {
     if (bookmarks ? !saved.has(e.id) : hidden.has(e.id) ||
         (!personal && cat!=='Tous' && !e.categories.includes(cat))) continue;
+    if(filters.theme&&!e.themes.includes(filters.theme)||filters.genre&&!e.themes.includes(filters.genre)||filters.venue&&e.venue!==filters.venue)continue;
     if (filters.cities && !filters.cities.has(e.cityKey))continue;
     if (!filters.cats.every(c=>e.categories.includes(c)))continue;
-    if (!words.every(w=>w.startsWith('#') ? e.tags.includes(tag(w)) : e.text.includes(w))) continue;
+    if (!words.every(w=>w.startsWith('#') ? e.tags.includes(tag(w)) : e.text.includes(w)||e.themes.includes(tag(w)))) continue;
     const slots=e.sessions.filter(s=> (bookmarks && period==='all' && !filters.from || from<=to && s.start<=to && s.end>=from)
       && (!filters.weekendsOnly || [5,6,0].includes(noon(s.start).getUTCDay()))
-      && (!filters.evening || (s.start===s.end && s.time>='18:00' && s.time<'24:00'))
+      && matchesTime(s,filters)
       && matchesBudget(s,filters,allowUnknown)
       && !(personal && s.end===date && s.start===date && s.time && s.time!=='00:00' && s.time<now)
       && (!free || s.price===0));
@@ -267,11 +353,14 @@ function brusselsTime(day,hour) {
 function external(s) {
   const links=[], seen=new Set();
   const booking=/^https?:\/\/(?:tickets?\.|(?:www\.)?feverup\.com\/)|\/(?:book-tickets|subscribe|billetterie)(?:[.?/]|$)/i.test(s.page||'');
-  const primary=booking && s.agenda?s.agenda:s.page;
-  for (const [label,url] of [['Page de l’événement',primary],['Billetterie',s.tickets],['Inscription',booking?s.page:''],
-        ['Fiche visit.brussels',s.agenda],['Site de l’organisateur',s.homepage],['Site officiel',s.url]]) {
+  const primary=safeURL(!booking&&s.page)||safeURL(s.agenda)||safeURL(s.page)||safeURL(s.url)||safeURL(s.homepage);
+  const visit=primary&&/(^|[.])visit[.]brussels$/.test(new URL(primary).hostname);
+  for(const [label,url] of [[visit?'Visit Brussels ↗':booking&&primary===s.page?'Réserver ↗':'Site ↗',primary],
+      ['Billets ↗',s.tickets|| (booking?s.page:'')]]){
     const href=safeURL(url);
-    if (!href || seen.has(href) || (label==='Site officiel' && links.length)) continue;
+    if(!href||seen.has(href))continue;
+    const dest=new URL(href);
+    if(links.length&&/(^|[.])visit[.]brussels$/.test(dest.hostname)&&!dest.pathname.includes('book-tickets'))continue;
     seen.add(href);
     links.push({label,href});
   }
@@ -309,7 +398,7 @@ function ics(e,s) {
   }).join('\r\n');
 }
 
-if(typeof module!=='undefined') module.exports={prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
+if(typeof module!=='undefined') module.exports={weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
 if(typeof document!=='undefined') startApp();
 
 function swipeDismiss({x,y,handle},endX,endY){
@@ -412,7 +501,7 @@ function startApp() {
       '<div class="actions"><button data-act="detail">'+(slots.length>1?'Voir les séances':'Voir la fiche')+'</button>'+
       (range?'':'<button data-act="plan">'+(planned(e,s)?'Dans mon agenda':'Ajouter à l’agenda')+'</button>')+'</div></div>'+
       '<div class="marks">'+
-      '<button data-act="like" aria-pressed="'+liked+'" aria-label="J’aime ce type de sortie">'+heart(liked)+'</button>'+
+      '<button data-act="like" aria-pressed="'+liked+'" aria-label="J’aime">'+heart(liked)+'</button>'+
       '<button data-act="save" aria-pressed="'+saved+'" aria-label="'+(saved?'Retirer ':'Enregistrer ')+esc(e.title)+'">'+bookmark(saved)+'</button></div></article>';
   }
   function draw(from=0){
@@ -423,6 +512,64 @@ function startApp() {
     if(!rows.length) box.innerHTML='<div class="empty">'+(!ready?'Chargement de la programmation…':failed?'Chargement impossible. Vérifie ta connexion et recharge la page.':cat==='Enregistrés'&&!state.saved.length?'Enregistre une sortie avec le signet pour la retrouver ici.':'Aucune sortie pour ces critères.')+'</div>';
   }
   let allowUnknown=false;
+  const icon=path=>'<svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">'+path+'</svg>';
+  const plane=icon('<path d="M3 10 21 3l-7 18-3-8-8-3ZM11 13 21 3"/>');
+  const copyIcon=icon('<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>');
+  let venue='',genre='',facetCat='',picks=[];
+  function facets(){
+    const area=$('#facets');
+    if(facetCat!==cat){venue=genre='';facetCat=cat}
+    area.hidden=!categories.includes(cat);
+    if(area.hidden)return;
+    area.innerHTML='<button data-filter="venue" aria-pressed="'+!!venue+'">'+esc(venue||'Lieu')+' ＋</button>'+
+      '<button data-filter="genre" aria-pressed="'+!!genre+'">'+esc(themes[genre]||'Genre')+' ＋</button>'+
+      (venue||genre?'<button data-filter="clear">Effacer</button>':'');
+  }
+  $('#facets').onclick=ev=>{
+    const key=ev.target.closest('button')?.dataset.filter;
+    if(!key)return;
+    if(key==='clear'){venue=genre='';render();return}
+    const place=key==='venue',counts=new Map();
+    for(const e of index.values()){
+      if(!e.categories.includes(cat)||!e.sessions.some(s=>s.end>=date))continue;
+      if(place&&genre&&!e.themes.includes(genre)||!place&&venue&&e.venue!==venue)continue;
+      for(const v of place?[e.venue]:e.themes){
+        if(v&&(place||themes[v]!==cat))counts.set(v,(counts.get(v)||0)+1);
+      }
+    }
+    const label=v=>place?v:themes[v];
+    const options=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||label(a).localeCompare(label(b),'fr'));
+    show('<h2>'+esc(cat)+' / '+(place?'Lieu':'Genre')+'</h2>'+
+      '<input type="search" id="findFacet" placeholder="Rechercher" aria-label="Rechercher un filtre">'+
+      '<div class="options"></div>','settings');
+    const input=$('#findFacet');
+    (input.oninput=()=>{
+      const values=options.filter(v=>norm(label(v)).includes(norm(input.value)));
+      $('.options').innerHTML='<button data-value="">'+(place?'Tous les lieux':'Tous les genres')+'</button>'+
+        values.map(v=>'<button data-value="'+esc(v)+'" aria-pressed="'+(v===(place?venue:genre))+'">'+esc(label(v))+'<small>'+counts.get(v)+'</small></button>').join('');
+    })();
+    box.onclick=ev=>{
+      const v=ev.target.closest('button')?.dataset.value;
+      if(v===undefined)return;
+      if(place)venue=v;else genre=v;
+      dialog.close();render();
+    };
+  };
+  function shuffle(refresh=true){
+    if(refresh)picks=weekly(index,state,today(),clock.format(new Date()));
+    show('<h2>Cette semaine</h2><p>Deux temps forts, deux idées selon tes goûts et une découverte. Les temps forts sont des suggestions, choisies selon les dates et les informations disponibles.</p>'+
+      (picks.some(p=>p.label==='À explorer')?'<p>Ajoute des goûts ou des cœurs pour personnaliser la sélection.</p>':'')+
+      '<div class="options">'+picks.map(({e,s,label,reason},i)=>'<button data-pick="'+i+'"><small>'+esc(label+(label==='Pour toi'&&reason?' · '+reason:''))+'</small><b>'+esc(e.title)+'</b><span>'+esc((s.end!==s.start?'Jusqu’au '+dd(s.end):dd(s.start)+' '+(time(s)||''))+' · '+e.venue)+'</span></button>').join('')+'</div>'+
+      (picks.length?'<button class="primary" data-again>Autre sélection</button>':'<p>Aucune séance disponible cette semaine.</p>'),'settings');
+    box.onclick=ev=>{
+      const b=ev.target.closest('button');
+      if(!b)return;
+      if(b.hasAttribute('data-again'))shuffle();
+      else if(b.dataset.pick!=null)detail(picks[+b.dataset.pick],'shuffle');
+    };
+  }
+  $('#shuffle').onclick=()=>shuffle();
+
   function render(reset=true) {
     date=today();
     updateCounter();
@@ -443,6 +590,7 @@ function startApp() {
       parsed.labels=parsed.labels.filter(x=>!/^\d{2}\//.test(x)&&x!=='Week-ends');
       parsed.labels.push('Période manuelle');
     }
+    facets();parsed.genre=genre;parsed.venue=venue;
     const opts={cat,period,query,free,date,parsed,now:clock.format(new Date())};
     const budget=parsed.max!==null && !free && !parsed.onlyFree;
     rows=select(index,state,{...opts,allowUnknown:budget&&allowUnknown});
@@ -477,7 +625,7 @@ function startApp() {
     draw();
   }
   let manualPeriod=false;
-  function clear(){manualPeriod=false;allowUnknown=false;$('#suggestion').hidden=true; $('#q').value='';$('#free').checked=false;period='all';render(); }
+  function clear(){venue=genre='';manualPeriod=false;allowUnknown=false;$('#suggestion').hidden=true; $('#q').value='';$('#free').checked=false;period='all';render(); }
   $('#clear').onclick=clear;
   $('#more').onclick=()=>{const from=limit;limit+=24;draw(from)};
   $('#nav').onclick=ev=>{if(ev.target.dataset.cat){cat=ev.target.dataset.cat;render()}};
@@ -617,11 +765,11 @@ function startApp() {
     let s=row.s;
     const liked=state.liked.includes(e.id), saved=state.saved.includes(e.id);
     const desc=e.full||e.description;
-    show((back?'<button class="subtle" data-op="back">Mon agenda</button>':'')+
+    show((back?'<button class="subtle" data-op="back">'+(back==='shuffle'?'Ma sélection':'Mon agenda')+'</button>':'')+
       '<div class="kind">'+esc(e.categories.join(' · '))+'</div><h2>'+esc(e.title)+'</h2>'+
       '<p class="where">'+esc([e.venue,e.address,e.city].filter(Boolean).join(' · '))+'</p>'+
-      '<div class="quick"><button data-op="like" aria-pressed="'+liked+'">'+heart(liked)+' J’aime ce type de sortie</button>'+
-      '<button data-op="save" aria-pressed="'+saved+'">'+bookmark(saved)+' '+(saved?'Enregistré':'Enregistrer')+'</button></div>'+
+      '<div class="quick"><button data-op="like" aria-pressed="'+liked+'">'+heart(liked)+' J’aime</button>'+
+      '<button data-op="save" aria-pressed="'+saved+'">'+bookmark(saved)+' '+(saved?'Enregistré':'Enregistrer')+'</button><button data-op="send" aria-label="Partager" title="Partager">'+plane+'</button></div>'+
       '<div id="slotArea"></div><div id="ticket"></div>'+
       picture(e,true)+(desc?'<div class="description">'+paragraphs(desc).map(p=>'<p>'+esc(p)+'</p>').join('')+'</div>':'')+
       (e.performers && e.performers!==e.title?'<p>'+esc(e.performers)+'</p>':'')+
@@ -637,10 +785,11 @@ function startApp() {
       const inAgenda=planned(e,s);
       const precise=!s.uncertain && s.start===s.end;
       const urls=external(s);
+      box.querySelector('[data-op=send]').hidden=!urls.length;
       file=precise&&inAgenda?fileShare(e,s):null;
       ticket.innerHTML='<div class="when">'+esc(when)+'</div>'+
         (multi?'<button class="subtle" data-op="choose">Choisir une séance ('+slots.length+')</button>':'')+
-        '<div class="web">'+urls.map(({label,href})=>'<div class="destination"><a href="'+esc(href)+'" rel="noreferrer" target="_self">'+label+'<small>'+esc(new URL(href).hostname.replace(/^www[.]/,''))+'</small></a><button data-op="copy" aria-label="Copier le lien · '+label+'">Copier</button></div>').join('')+'</div>'+
+        '<div class="web">'+urls.map(({label,href})=>'<div class="destination"><a href="'+esc(href)+'" rel="noreferrer" target="_self">'+label+'<small>'+esc(new URL(href).hostname.replace(/^www[.]/,''))+'</small></a><button data-op="copy" aria-label="Copier le lien · '+label+'">'+copyIcon+'</button></div>').join('')+'</div>'+
         (precise?(inAgenda?
           '<button class="primary" data-op="agenda">✓ Dans mon agenda</button>'+
           '<div class="exports"><button data-op="ics">Calendrier Apple (.ics)</button>'+
@@ -664,6 +813,15 @@ function startApp() {
       }
       if(b.dataset.t){tune(b);render(false);return}
       switch(b.dataset.op){
+        case 'send':{
+          const url=external(s)[0]?.href;
+          if(!url)break;
+          if(navigator.share){
+            try{await navigator.share({title:e.title,text:[e.title,e.venue].filter(Boolean).join(' · '),url});break}
+            catch(err){if(err.name==='AbortError')break}
+          }
+          box.querySelector('[data-op=copy]')?.click();break;
+        }
         case 'copy':{
           const href=b.previousElementSibling.href;
           try {
@@ -677,7 +835,7 @@ function startApp() {
         }
         case 'like': {
           const yes=toggle('liked',e);
-          b.innerHTML=heart(yes)+(yes?' Plus de sorties similaires':' J’aime ce type de sortie');
+          b.innerHTML=heart(yes)+ ' J’aime';
           b.setAttribute('aria-pressed',yes);render(false);break;
         }
         case 'save': {
@@ -686,7 +844,8 @@ function startApp() {
           b.setAttribute('aria-pressed',yes);render(false);break;
         }
         case 'choose':if(slotsBox.childElementCount)slotsBox.replaceChildren();else choose();break;
-        case 'back':case 'agenda':openAgenda();break;
+        case 'back':back==='shuffle'?shuffle(false):openAgenda();break;
+        case 'agenda':openAgenda();break;
         case 'plan': {
           if(!planned(e,s))state.plans.push({id:e.id,title:e.title,venue:e.venue||'',start:s.start,time:s.time});
           const stored=persist();updateCounter();refreshCard(row);
@@ -695,7 +854,7 @@ function startApp() {
         }
         case 'remove':
           state.plans=state.plans.filter(p=>planKey(p.id,p)!==planKey(e.id,s));
-          persist();updateCounter();render(false);if(back)openAgenda();else update('Séance retirée.');break;
+          persist();updateCounter();render(false);if(back==='shuffle')shuffle(false);else if(back)openAgenda();else update('Séance retirée.');break;
         case 'ics':exportFile(e,s);break;
         case 'share':
           try{await navigator.share({files:[file]})}

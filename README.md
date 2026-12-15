@@ -49,3 +49,13 @@ Mon agenda conserve les séances choisies dans le navigateur. Le fichier .ics es
 La recherche en français se fait localement. Essayer « une expo d’art pour le week-end du 16 janvier à moins de 15 euros autour de Schaerbeek ». Les critères reconnus apparaissent sous la recherche. Le week-end couvre vendredi à dimanche. Les alentours sont une liste indicative de communes consultable dans « Zones incluses ». Les prix inconnus sont exclus du budget sauf demande explicite. Une période sélectionnée manuellement remplace celle de la phrase jusqu’à la prochaine saisie.
 
 Artisanat rejoint Ateliers et reste accessible par #artisanat. Les fiches s’ouvrent au toucher et se ferment avec la croix ou par balayage vertical sur leur en-tête. Même geste sur les réglages et les goûts. « Film vendredi soir » filtre les séances datées à partir de 18 h. Les liens ouvrent le site indiqué dans le même onglet et peuvent être copiés.
+
+### V0.3 en prévisualisation
+
+Dans chaque discipline, filtrer par lieu et par genre. Les compteurs décrivent les fiches du catalogue à venir pour cette discipline et l’autre sous-filtre, indépendamment de la période et du texte recherchés. Les genres sont indicatifs et issus des tags et descriptions.
+
+La recherche interprète notamment « concert de jazz vendredi après 19h », « vers 20h » (30 minutes de marge), « ce matin », « cet après-midi » et « stand-up cette semaine ». Les horaires inconnus sont exclus dès qu’une heure est demandée.
+
+Shuffle sélectionne jusqu’à cinq titres distincts de la semaine en cours, sans les séances complètes ou déjà passées à heure connue. Les temps forts sont calculés localement à partir des informations de la fiche et de la proximité de la date. La sélection ne mesure pas la fréquentation. Les deux suggestions personnalisées utilisent goûts, likes et signets. La découverte privilégie une discipline différente. Sans préférences, la liste propose des sorties à explorer.
+
+Le partage utilise le menu système et le lien externe de la séance, avec copie en solution de repli. Aucun compte ni service externe de recommandation requis.
