@@ -102,6 +102,12 @@ def normalize(x,today,limit):
     base.update(links(x,title))
     base.update(picture(x))
     base['address']=address(place)
+    try:
+        g=mapping(place.get('geo'))
+        lat=float(place.get('latitude') or place.get('lat') or g.get('latitude'))
+        lon=float(place.get('longitude') or place.get('lng') or g.get('longitude'))
+        if 50.75<lat<50.93 and 4.22<lon<4.51:base['geo']=[round(lat,5),round(lon,5)]
+    except (ValueError,TypeError):pass
     full=plain(tr(x,'longdescr'))
     if len(full)>len(base['description']):
         base['full']=full[:3200]
@@ -150,6 +156,9 @@ def main():
     if not out: raise RuntimeError('Empty normalized collection; keeping previous snapshot')
     print(f'Pages={page} unique API events={len(seen)} normalized={len(out)}')
     data=pack(out.values(),today,dt.datetime.now(dt.timezone.utc).isoformat())
+    from independent import enrich
+    import os
+    enrich(data,today,root=ROOT,live=os.environ.get("GITHUB_REF")=="refs/heads/main")
     write_snapshot(ROOT/'events.json',data)
 
 def self_test():

@@ -153,6 +153,7 @@ def pack(rows, today, stamp):
             match = group[digest] = dict(id='hc-'+digest, title=e['title'], venue=e['venue'],
                 city=e['city'], performers=e['performers'], description=desc, categories=[],
                 tags=[], slots={}, sources=set(), signatures=set(), links=set())
+        if e.get('geo'):match.setdefault('geo',e['geo'])
         if e.get('image') and not match.get('image'):
             match.update(image=e['image'], credit=e.get('credit',''))
         for field in ('address','full'):

@@ -124,3 +124,73 @@ test('Film vendredi soir filtre les horaires sans chercher le mot soir',()=>{
   assert.deepEqual(results[0].slots.map(s=>s.time),['18:00','21:20']);
   assert.equal(parseSearch('cinéma ce soir',date).from,date);
 });
+test('Horaires et expressions en français',()=>{
+  assert.equal(list({query:'un concert de jazz après 19h'}).length,1);
+  assert.equal(list({query:'concert avant 21h'}).length,0);
+  assert.equal(list({query:'concert vers 20h30'}).length,1);
+  assert.equal(list({query:'film ce matin'}).length,1);
+  assert.equal(list({query:'concert à 25h'}).length,0);
+  assert.equal(parseSearch('après-demain',date).from,'2026-12-17');
+});
+test('Genres, nature de la sortie et lieu',()=>{
+  const a=prepare({...b,title:'One-man-show de Louise',categories:['Scène'],tags:['humour']});
+  assert.ok(a.themes.includes('solo'));
+  const parsed=parseSearch('one man show',date);
+  const opts={cat:'Scène',date,period:'all',parsed};
+  parsed.venue=a.venue;
+  assert.equal(select(new Map([[a.id,a]]),state,opts).length,1);
+  parsed.venue='Autre salle';
+  assert.equal(select(new Map([[a.id,a]]),state,opts).length,0);
+});
+test('Une seule page informative, billets distincts',()=>{
+  const page='https://test.be/sortie',agenda='https://www.visit.brussels/fr/agenda/test';
+  assert.deepEqual(external({page,agenda,tickets:page}).map(l=>l.href),[page]);
+  assert.deepEqual(external({page:'javascript:alert(1)',agenda}).map(l=>l.href),[agenda]);
+});
+test('Sélection hebdomadaire variée et sans séance complète',()=>{
+  const {weekly}=require('../app.js');
+  const data=new Map(Array.from({length:9},(_,i)=>[i,prepare({...b,id:i,title:'Test '+i,venue:'Salle '+i,tags:i<3?['jazz']:[],sessions:[{start:date,time:'20:00',soldout:i===0}]})]));
+  const picks=weekly(data,{...state,weights:{jazz:4}},date,'19:00',()=>.5);
+  assert.deepEqual(picks.map(p=>p.label),['Temps fort','Temps fort','Pour toi','Pour toi','Hors de tes habitudes']);
+  assert.equal(new Set(picks.map(p=>p.e.id)).size,5);
+  assert.ok(picks.every(p=>!p.s.soldout));
+  assert.equal(weekly(data,state,date,'21:00').length,0);
+});
+const {remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll}=require('../app.js');
+test('Dernière chance écarte les dates provisoires et la limite du catalogue',()=>{
+  const ex=prepare({...e,categories:['Art'],sessions:[{start:date,time:'00:00'}]});
+  assert.equal(lastChance(ex,date),'');
+  ex.sessions[0].end=offset(date,6);
+  assert.equal(lastChance(ex,date),offset(date,6));
+  assert.equal(lastChance(ex,date,offset(date,6)),'');
+  ex.sessions[0].end=offset(date,7);
+  assert.equal(lastChance(ex,date),'');
+});
+test('Ce soir garde les séances futures non complètes',()=>{
+  const slots=['17:00','19:30','21:00','22:00'].map(time=>({start:date,end:date,time,soldout:time==='21:00'}));
+  assert.equal(remainingTonight([{slots}],date,'20:00')[0].s.time,'22:00');
+  assert.equal(remainingTonight([{slots}],date,'23:00').length,0);
+});
+test('Distance indicative et lieux inconnus',()=>{
+  assert.equal(point({venue:'Inconnu'}),null);
+  const a=point({venue:'Flagey'});
+  assert.equal(relative(a,a).km,0);
+  assert.ok(relative(a,[a[0]+.01,a[1]]).km>1);
+});
+test('Édition déterministe et favoris par lieu',()=>{
+  assert.deepEqual(issue(index,state,date,'08:00'),issue(index,state,date,'08:00'));
+  assert.ok(profile({...state,follow:['@a']},index).get('@a')>0);
+});
+test('Réponses limitées aux identifiants de la proposition',()=>{
+  const id='12345678-1234-1234-1234-123456789012',ids=['hc-'+'a'.repeat(24),'hc-'+'b'.repeat(24)];
+  const hash=v=>'#choix='+encodeURIComponent(JSON.stringify([id,ids,id,v]));
+  assert.deepEqual(decodePoll(hash(ids)).votes,ids);
+  assert.equal(decodePoll(hash([ids[0],ids[0]])),null);
+  assert.equal(decodePoll(hash(['bad'])),null);
+  assert.equal(decodePoll('#choix=%zz'),null);
+});
+test('Réponse locale limitée à des filtres autorisés',()=>{
+  assert.equal(interpretLocal('["concert","jazz","samedi"]'),'concert jazz samedi');
+  assert.equal(interpretLocal('["<b>texte</b>"]'),'');
+  assert.equal(interpretLocal('invalide'),'');
+});
