@@ -22,7 +22,7 @@ const safeURL = value => {
 // unverified appointment when a long run has no gaps or distinct booking data.
 function displaySlots(slots) {
   if(slots.length<7 || slots.some(s=>s.end!==s.start || s.price!==slots[0].price ||
-      s.soldout!==slots[0].soldout || s.url!==slots[0].url)) return slots;
+      s.soldout!==slots[0].soldout || s.url!==slots[0].url || s.tickets!==slots[0].tickets || s.page!==slots[0].page)) return slots;
   const days=new Set(slots.map(s=>s.start));
   const first=slots[0], end=slots[slots.length-1].end;
   if(days.size!==1+(noon(end)-noon(first.start))/86400000) return slots;
@@ -37,7 +37,9 @@ function prepare(e) {
   const sessions = (e.sessions || [e]).map(s=>({
     start:s.start, end:s.end || s.start, time:s.time || '',
     price: Object.hasOwn(s,'price') ? s.price : e.price,
-    soldout:s.soldout ?? e.soldout, url:s.url ?? e.url
+    soldout:s.soldout ?? e.soldout, url:s.url ?? e.url,
+    page:s.page ?? e.page, agenda:s.agenda ?? e.agenda, finish:s.finish ?? e.finish,
+    tickets:s.tickets ?? e.tickets, homepage:s.homepage ?? e.homepage
   }));
   return {...e,text,tags,sessions:displaySlots(sessions)};
 }
@@ -51,6 +53,7 @@ function profile(state, index) {
     const place='@'+norm(e.venue);
     if(e.venue) weights.set(place,(weights.get(place)||0)+n/2);
   }
+  (state.liked||[]).forEach(id=>vote(id,4));
   state.saved.forEach(id=>vote(id,2));
   state.hidden.forEach(id=>vote(id,-3));
   return weights;
@@ -113,14 +116,71 @@ function select(index,state,{cat,period,query,free,date,now=''}) {
   return personal ? diversify(list) : list;
 }
 
-if(typeof module!=='undefined') module.exports={prepare,select,monday,offset,profile,safeURL,tag};
+const planKey = (id,s)=>JSON.stringify([id,s.start,s.time||'']);
+const stamp = t=>new Date(t).toISOString().replace(/[-:]|\.\d{3}/g,'');
+const validHour=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+function brusselsTime(day,hour) {
+  // For a repeated hour in autumn, use its first occurrence. Skip missing spring hours.
+  const wall=Date.parse(day+'T'+hour+':00Z');
+  for(const delta of [2,1]){
+    const value=wall-delta*3600000;
+    if(iso.format(value)===day && clock.format(value)===hour) return stamp(value);
+  }
+  return '';
+}
+function external(s) {
+  const links=[], seen=new Set();
+  const booking=/^https?:\/\/(?:tickets?\.|(?:www\.)?feverup\.com\/)|\/(?:book-tickets|subscribe|billetterie)(?:[.?/]|$)/i.test(s.page||'');
+  const primary=booking && s.agenda?s.agenda:s.page;
+  for (const [label,url] of [['Page de l’événement',primary],['Billetterie',s.tickets],['Inscription',booking?s.page:''],
+        ['Fiche visit.brussels',s.agenda],['Site de l’organisateur',s.homepage],['Site officiel',s.url]]) {
+    const href=safeURL(url);
+    if (!href || seen.has(href) || (label==='Site officiel' && links.length)) continue;
+    seen.add(href);
+    links.push({label,href});
+  }
+  return links;
+}
+function ics(e,s) {
+  if(s.uncertain || s.start!==s.end) throw Error('Choisis une date précise.');
+  const clean=t=>String(t||'').replace(/\\/g,'\\\\').replace(/\r?\n|\r/g,'\\n').replace(/[,;]/g,'\\$&');
+  const ymd=s.start.replace(/-/g,'');
+  const dates=[];
+  if(validHour(s.time) && s.time!=='00:00'){
+    const start=brusselsTime(s.start,s.time);
+    if(!start) throw Error('Horaire à vérifier.');
+    dates.push('DTSTART:'+start);
+    if(validHour(s.finish) && s.finish!==s.time) {
+      const finish=brusselsTime(s.finish<s.time?offset(s.start,1):s.start,s.finish);
+      if(finish && finish>start) dates.push('DTEND:'+finish);
+    }
+  } else dates.push('DTSTART;VALUE=DATE:'+ymd,'DTEND;VALUE=DATE:'+offset(s.start,1).replace(/-/g,''));
+  const link=external(s)[0]?.href;
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//HORS CHAMP//Bruxelles FR//FR','CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT','UID:'+clean(e.id+'-'+ymd+'-'+s.time)+'@hors-champ','DTSTAMP:'+stamp(Date.now()),...dates,
+    'SUMMARY:'+clean(e.title),'LOCATION:'+clean([e.venue,e.address,e.city].filter(Boolean).join(', ')),
+    'DESCRIPTION:'+clean([e.description,link].filter(Boolean).join('\n')),
+    ...(link?['URL:'+link]:[]),'END:VEVENT','END:VCALENDAR',''];
+  const encoder=new TextEncoder();
+  return lines.map(line=>{
+    let n=0,out='';
+    for(const c of line){
+      const size=encoder.encode(c).length;
+      if(n+size>75){out+='\r\n ';n=1}
+      out+=c;n+=size;
+    }
+    return out;
+  }).join('\r\n');
+}
+
+if(typeof module!=='undefined') module.exports={prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey};
 if(typeof document!=='undefined') startApp();
 
 function startApp() {
   const $ = sel=>document.querySelector(sel);
   const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const storage='hc-v2-profile';
-  const empty=()=>({saved:[],hidden:[],weights:{},custom:[]});
+  const empty=()=>({saved:[],hidden:[],weights:{},custom:[],liked:[],plans:[]});
   const validDay=s=>typeof s==='string' && /^\d{4}-\d\d-\d\d$/.test(s) && isFinite(+noon(s)) && offset(s,0)===s;
   function validate(v) {
     const strings=a=>Array.isArray(a)&&a.every(x=>typeof x==='string');
@@ -133,7 +193,10 @@ function startApp() {
       return {id,title,venue:String(venue||''),start,time:String(time||''),
         price:Number.isFinite(price)&&price>=0?price:null,tags,categories,url:safeURL(url),description:String(description||'')};
     });
-    return {saved:[...new Set(v.saved)],hidden:[...new Set(v.hidden)],weights:v.weights,custom};
+    const plans=Array.isArray(v.plans)?v.plans.filter(p=>p && typeof p.id==='string' && validDay(p.start) &&
+      typeof p.time==='string' && typeof p.title==='string' && typeof p.venue==='string')
+      .map(({id,start,time,title,venue})=>({id,start,time,title,venue})):[];
+    return {plans,liked:strings(v.liked)?[...new Set(v.liked)]:[],saved:[...new Set(v.saved)],hidden:[...new Set(v.hidden)],weights:v.weights,custom};
   }
   let state=empty(),cat='Pour toi',period='all',limit=24,rows=[],ready=false,failed=false;
   let index=new Map(), imported=[], toastTimer, searchTimer, date=today();
@@ -152,8 +215,8 @@ function startApp() {
     toastTimer=setTimeout(()=>n.hidden=true,5500);
   }
   function persist(){
-    try {localStorage.setItem(storage,JSON.stringify(state))}
-    catch {notify('Stockage indisponible sur cet appareil.')}
+    try {localStorage.setItem(storage,JSON.stringify(state));return true}
+    catch {notify('Stockage indisponible sur cet appareil.');return false}
   }
   function rebuild(){
     index=new Map(imported.map(e=>[e.id,e]));
@@ -166,68 +229,60 @@ function startApp() {
   const price=s=>s.price===0?'Gratuit':s.price==null?'Tarif à vérifier':Number(s.price).toLocaleString('fr-BE')+' €';
   const time=s=>s.time==='00:00'?'Horaire à vérifier':s.time;
   const label=s=>[dd(s.start)+(s.end>s.start?' au '+dd(s.end):''),time(s),s.soldout?'Complet':'',price(s)].filter(Boolean).join(' · ');
-  function art(e) {
-    const seed=Array.from(e.id).reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
-    const color=['#2546c7','#e85229','#efadbd','#a4bb35','#266c5e','#f3b428','#7075ba','#b63136'][seed%8];
-    const black='#1e2021', paper='#f9f6ec', ink=seed%2?black:paper;
-    const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
-    const shapes=[
-      ()=>repeat(6,i=>'<ellipse cx="'+(12+i*32)+'" cy="60" rx="18" ry="81" transform="rotate(23 '+(12+i*32)+' 60)"/>'),
-      ()=>repeat(12,i=>'<path d="M'+(i*22-70)+' 124l80-132h11l-80 132Z"/>'),
-      ()=>repeat(15,i=>'<circle cx="'+(35+seed%105)+'" cy="65" r="'+(i*8+4)+'" fill="none" stroke="'+ink+'" stroke-width="4"/>'),
-      ()=>'<circle cx="49" cy="46" r="67"/><circle cx="135" cy="94" r="62" fill="'+(ink===paper?black:paper)+'"/>',
-      ()=>repeat(7,i=>'<path d="M-5 '+(i*21)+'Q40 '+(i*21-60)+' 93 '+(i*21)+'T190 '+(i*21)+'" fill="none" stroke="'+ink+'" stroke-width="11"/>'),
-      ()=>repeat(20,i=>'<ellipse cx="93" cy="58" rx="124" ry="8" transform="rotate('+(i*9)+' 93 58)"/>'),
-      ()=>repeat(35,i=>'<rect x="'+(i%7*29-9)+'" y="'+(Math.floor(i/7)*29-11)+'" width="21" height="21" transform="rotate('+(i*5)+' '+(i%7*29)+' '+(Math.floor(i/7)*29)+')"/>'),
-      ()=>repeat(9,i=>'<rect x="'+(i*9)+'" y="'+(i*6)+'" width="'+(184-i*18)+'" height="'+(122-i*12)+'" fill="'+(i%2?color:ink)+'"/>'),
-      ()=>'<path d="M0 0h90L0 120h90l94-120v120H0Z"/><circle cx="89" cy="57" r="35" fill="'+(ink===black?paper:black)+'"/>'
-    ];
-    return '<svg class="art" viewBox="0 0 184 121" aria-hidden="true" fill="'+ink+'"><rect width="184" height="121" fill="'+color+'"/><g transform="'+(seed%3?'':'translate(184 0) scale(-1 1)')+'">'+shapes[Math.max(0,categories.indexOf(e.categories[0]))]()+'</g></svg>';
-  }
+  const heart=on=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 21S2 14 2 7.8C2 2 9 1 12 6c3-5 10-4 10 1.8C22 14 12 21 12 21Z"/></svg>';
   const active=yes=>' class="'+(yes?'active':'')+'" aria-pressed="'+yes+'"';
   const tabs=['Pour toi','Tous',...categories];
   $('#nav').innerHTML=tabs.map(t=>'<button data-cat="'+t+'">'+t+'</button>').join('');
-  function actions(s) {
-    const url=safeURL(s.url);
-    return (url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">Infos et billets</a>':'')+
-      (s.uncertain?'':'<button data-act="ics">Agenda</button>')+
-      '<button data-act="less">Moins comme ça</button>';
+  function savedCount(){
+    $('#saved').innerHTML=bookmark(cat==='Enregistrés')+'<span>Enregistrés</span> '+state.saved.length;
+  }
+  function updateCounter(){
+    const n=state.plans.filter(p=>p.start>=today()).length;
+    $('#counter').textContent=n||'';
+  }
+  function picture(e,detail=false) {
+    const url=safeURL(e.image);
+    if(!url.startsWith('https://')||document.body.classList.contains('no-images')) return '';
+    const src=new URL(url);
+    if(src.hostname==='agendabrussels2.imgix.net' && !src.search){
+      src.searchParams.set('w',detail?'1050':'460');
+      src.searchParams.set('auto','format,compress');
+      src.searchParams.set('fit','max');
+    }
+    return '<figure><img alt="" decoding="async" referrerpolicy="no-referrer" loading="'+(detail?'eager':'lazy')+'" src="'+esc(src.href)+'">'+
+      (detail && e.credit?'<figcaption>'+esc(e.credit)+'</figcaption>':'')+'</figure>';
   }
   function card({e,s,slots,reason},i) {
-    const saved=state.saved.includes(e.id);
-    const multi=slots.length>1;
+    const saved=state.saved.includes(e.id), liked=state.liked.includes(e.id);
     const range=s.start!==s.end;
     const desc=e.description && norm(e.description)!==norm(e.title)?e.description:'';
-    return '<article data-i="'+i+'"><div class="date"><span class="day">'+(range?'Jusqu’au':weekday.format(noon(s.start)))+'</span>'+
-      '<span class="num">'+dd(range?s.end:s.start)+'</span>'+
-      (range?'<span class="dateEnd">Du '+dd(s.start)+'</span>':'')+
-      '<span class="time">'+esc(s.uncertain?'':range?'Horaires à vérifier':time(s))+'</span></div>'+
+    const img=document.body.classList.contains('compact')?'':picture(e);
+    const meta=[e.venue,e.city,s.soldout?'Complet':'',slots.length>1?slots.length+' séances':price(s)].filter(Boolean);
+    return '<article data-i="'+i+'" class="'+(img?'illustrated':'')+'">'+
+      '<div class="date"><span class="day">'+(range?'Jusqu’au':weekday.format(noon(s.start)))+'</span>'+
+      '<span class="num">'+dd(range?s.end:s.start)+'</span><span class="time">'+esc(range?'':time(s))+'</span></div>'+
       '<div class="info"><div class="summary"><span class="kind">'+esc(e.categories.join(' · '))+'</span>'+
       (reason?'<span class="reason">Pour toi · '+esc(reason)+'</span>':'')+
-      '<h2>'+esc(e.title)+'</h2></div><div class="venue">'+esc([e.venue,e.city,!multi?price(s):slots.length+' séances',s.soldout?'Complet':''].filter(Boolean).join(' · '))+'</div>'+
-      (s.uncertain?'<div class="reason">Période indicative · Jours et horaires à confirmer auprès du lieu</div>':'')+
+      '<h2><button class="openEvent" data-act="detail">'+esc(e.title)+'</button></h2></div>'+
+      '<div class="venue">'+esc(meta.join(' · '))+'</div>'+
       (desc?'<p class="desc">'+esc(desc)+'</p>':'')+
       '<div class="tags">'+e.tags.map(t=>'<button data-tag="'+esc(t)+'">#'+esc(t)+'</button>').join('')+'</div>'+
-      '<div class="actions">'+(multi?'<button data-act="dates">Voir les séances</button>':actions(s))+
-      (desc.length>0||e.performers?'<button data-act="read" aria-expanded="false">Détails</button>':'')+'</div>'+
-      '<div class="extra" hidden>'+(e.performers?'<p>'+esc(e.performers)+'</p>':'')+'</div></div>'+
-      ($('#events').classList.contains('plain')?'':art(e))+
-      '<button class="save" data-act="save" aria-pressed="'+saved+'" aria-label="'+(saved?'Retirer':'Enregistrer')+' '+esc(e.title)+'">'+bookmark(saved)+'</button></article>';
+      '<div class="actions"><button data-act="detail">'+(slots.length>1?'Voir les séances':'Voir la fiche')+'</button>'+
+      (range?'':'<button data-act="plan">'+(planned(e,s)?'Dans mon agenda':'Ajouter à l’agenda')+'</button>')+'</div></div>'+
+      img+'<div class="marks">'+
+      '<button data-act="like" aria-pressed="'+liked+'" aria-label="J’aime ce type de sortie">'+heart(liked)+'</button>'+
+      '<button data-act="save" aria-pressed="'+saved+'" aria-label="'+(saved?'Retirer ':'Enregistrer ')+esc(e.title)+'">'+bookmark(saved)+'</button></div></article>';
   }
   function draw(from=0){
     const box=$('#events');
     if(!from) box.replaceChildren();
     box.insertAdjacentHTML('beforeend',rows.slice(from,limit).map((r,i)=>card(r,i+from)).join(''));
-    for(const b of box.querySelectorAll('[data-act="read"]:not([aria-expanded="true"])')){
-      const article=b.closest('article');
-      const p=article.querySelector('.desc');
-      b.hidden=!article.querySelector('.extra p') && (!p || p.scrollHeight<=p.clientHeight+1);
-    }
     $('#more').hidden=rows.length<=limit;
     if(!rows.length) box.innerHTML='<div class="empty">'+(!ready?'Chargement de la programmation…':failed?'Chargement impossible. Vérifie ta connexion et recharge la page.':cat==='Enregistrés'&&!state.saved.length?'Enregistre une sortie avec le signet pour la retrouver ici.':'Aucune sortie pour ces critères.')+'</div>';
   }
   function render(reset=true) {
     date=today();
+    updateCounter();
     if(reset) limit=24;
     $('#edition').innerHTML='Édition du lundi <br>'+long.format(noon(monday(date)));
     for(const b of document.querySelectorAll('[data-cat],[data-period]')){
@@ -235,7 +290,7 @@ function startApp() {
       b.classList.toggle('active',on);
       b.setAttribute('aria-pressed',on);
     }
-    $('#saved').innerHTML=bookmark(cat==='Enregistrés')+'<span>Enregistrés</span> '+state.saved.length;
+    savedCount();
     $('#saved').setAttribute('aria-pressed',cat==='Enregistrés');
     const query=$('#q').value, free=$('#free').checked;
     rows=select(index,state,{cat,period,query,free,date,now:clock.format(new Date())});
@@ -253,97 +308,227 @@ function startApp() {
   $('#free').onchange=()=>render();
   const dialog=$('#modal'), box=$('#modalbody');
   $('#close').onclick=()=>dialog.close();
-  function show(html){box.innerHTML=html;dialog.showModal();dialog.scrollTop=0}
+  function show(html,kind=''){
+    box.onclick=null;box.onchange=null;
+    dialog.dataset.kind=kind; box.innerHTML=html;
+    if(!dialog.open) dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  dialog.addEventListener('close',()=>{box.onclick=null;box.onchange=null;box.replaceChildren();dialog.dataset.kind=''});
+  dialog.addEventListener('click',ev=>{
+    if(ev.target===dialog){
+      const r=dialog.getBoundingClientRect();
+      if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom) dialog.close();
+    }
+  });
   function download(name,data,type){
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }
-  function calendar(e,s) {
-    const clean=t=>String(t||'').replace(/\\/g,'\\\\').replace(/\r?\n|\r/g,'\\n').replace(/[,;]/g,'\\$&');
-    const ymd=s.start.replace(/-/g,'');
-    const timed=/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time)&&s.time!=='00:00';
-    const dates=timed?['DTSTART;TZID=Europe/Brussels:'+ymd+'T'+s.time.replace(':','')+'00']:
-      ['DTSTART;VALUE=DATE:'+ymd,'DTEND;VALUE=DATE:'+offset(s.end,1).replace(/-/g,'')];
-    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//HORS CHAMP//FR','BEGIN:VEVENT',
-      'UID:'+clean(e.id+'-'+ymd+'-'+s.time)+'@hors-champ',
-      'DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+Z/,'Z'),...dates,
-      'SUMMARY:'+clean(e.title),'LOCATION:'+clean(e.venue),
-      'DESCRIPTION:'+clean([e.description,time(s),safeURL(s.url)].filter(Boolean).join('\n')),
-      'END:VEVENT','END:VCALENDAR',''];
-    download('hors-champ.ics',lines.join('\r\n'),'text/calendar;charset=utf-8');
+  function planned(e,s) {
+    return state.plans.some(p=>planKey(p.id,p)===planKey(e.id,s));
   }
-  function hide(e) {
-    state.hidden.push(e.id);
-    const saved=state.saved.includes(e.id);
-    state.saved=state.saved.filter(id=>id!==e.id);
-    persist();render(false);
+  function toggle(field,e){
+    const set=new Set(state[field]);
+    if(set.has(e.id))set.delete(e.id);else set.add(e.id);
+    state[field]=Array.from(set);
+    persist();savedCount();
+    return set.has(e.id);
+  }
+  function hide(e){
+    const before={saved:state.saved.includes(e.id),liked:state.liked.includes(e.id)};
+    for(const k of ['saved','liked']) state[k]=state[k].filter(id=>id!==e.id);
+    state.hidden.push(e.id);persist();dialog.close();render(false);
     notify('Sortie masquée.',()=>{
       state.hidden=state.hidden.filter(x=>x!==e.id);
-      if(saved&&!state.saved.includes(e.id)) state.saved.push(e.id);
+      for(const field of ['saved','liked'])if(before[field])state[field].push(e.id);
       persist();render(false);
     });
   }
-  function showDates({e,s,slots}) {
-    show('<h2>'+esc(e.title)+'</h2><p>'+esc(e.venue)+'</p><form><label>Séance<select id="slot">'+
-      slots.map((v,j)=>'<option value="'+j+'" '+(s===v?'selected':'')+'>'+esc(label(v))+'</option>').join('')+
-      '</select></label></form><div class="actions" id="links"></div>');
-    const sel=$('#slot'), links=$('#links');
-    sel.onchange=()=>links.innerHTML=actions(slots[sel.value]);
-    sel.onchange();
-    links.onclick=ev=>{
-      if(ev.target.dataset.act==='ics') calendar(e,slots[sel.value]);
-      if(ev.target.dataset.act==='less'){dialog.close();hide(e)}
+  function refreshCard(row){
+    const i=rows.indexOf(row), el=$('article[data-i="'+i+'"]');
+    if(el) el.outerHTML=card(row,i);
+    if(cat==='Enregistrés'&&!state.saved.includes(row.e.id))render(false);
+  }
+  function choice(t,label){
+    return '<button data-t="'+esc(t)+'"'+active(state.weights[t]>0)+'>'+esc(label)+'</button>';
+  }
+  function tune(button){
+    const t=button.dataset.t;
+    if(state.weights[t]>0)delete state.weights[t];else state.weights[t]=6;
+    button.classList.toggle('active',state.weights[t]>0);
+    button.setAttribute('aria-pressed',state.weights[t]>0);
+    persist();
+  }
+  function exportFile(e,s){
+    const area=$('#exportStatus');
+    let body;
+    try{body=ics(e,s)}catch(err){area.textContent=err.message;return}
+    const type='text/calendar;charset=utf-8';
+    download('hors-champ.ics',body,type);
+    area.textContent='Ouvre hors-champ.ics dans les téléchargements de Safari, puis confirme l’ajout dans ton calendrier.';
+  }
+  function fileShare(e,s){
+    try{
+      const file=new File([ics(e,s)],'hors-champ.ics',{type:'text/calendar'});
+      if(navigator.share && navigator.canShare?.({files:[file]})) return file;
+    } catch {}
+    return null;
+  }
+  function openAgenda(){
+    const list=state.plans.slice().sort((a,b)=>cmp(a.start,b.start)||cmp(a.time,b.time));
+    const groups=new Map();
+    for(const p of list) {
+      if(!groups.has(p.start))groups.set(p.start,[]);
+      groups.get(p.start).push(p);
+    }
+    const groupHTML=([day,items])=>'<section class="planDay"><h3>'+esc(weekday.format(noon(day))+' '+long.format(noon(day)))+'</h3>'+
+      items.map(p=>{
+        const i=list.indexOf(p);
+        return '<div class="planRow"><button data-open="'+i+'"><b>'+esc(p.time&&p.time!=='00:00'?p.time:'À confirmer')+'</b>'+
+          '<span>'+esc(p.title)+'<small>'+esc(p.venue)+'</small></span></button>'+
+          '<button data-remove="'+i+'" aria-label="Retirer '+esc(p.title)+' de mon agenda">✕</button></div>';
+      }).join('')+'</section>';
+    const dates=Array.from(groups);
+    const upcoming=dates.filter(([d])=>d>=today()), past=dates.filter(([d])=>d<today());
+    show('<h2>Mon agenda</h2><p>Mes séances sur cet appareil</p>'+
+      (upcoming.map(groupHTML).join('')||'<p class="hint">Aucune séance à venir. Choisis une sortie puis « Ajouter à mon agenda ».</p>')+
+      (past.length?'<details><summary>Sorties passées</summary>'+past.reverse().map(groupHTML).join('')+'</details>':'')+
+      '<button class="primary" data-browse>Découvrir les sorties</button><p class="hint" id="planInfo" role="status"></p>','agenda');
+    box.onclick=ev=>{
+      const b=ev.target.closest('button');if(!b)return;
+      if(b.hasAttribute('data-browse')){dialog.close();cat='Pour toi';clear();return}
+      if(b.dataset.remove!=null){
+        state.plans=state.plans.filter(p=>p!==list[b.dataset.remove]);
+        persist();render(false);openAgenda();return;
+      }
+      const p=list[b.dataset.open];if(!p)return;
+      const e=index.get(p.id);
+      const s=e?.sessions.find(x=>planKey(p.id,x)===planKey(p.id,p));
+      if(!s){$('#planInfo').textContent='Cette séance ne figure plus au catalogue. Vérifie auprès du lieu.';return}
+      detail({e,s,slots:[s]},true);
+    };
+  }
+  $('#planner').onclick=openAgenda;
+  function detail(row,back=false,focusDates=false){
+    const {e,slots}=row;
+    let s=row.s;
+    const liked=state.liked.includes(e.id), saved=state.saved.includes(e.id);
+    const desc=e.full||e.description;
+    show((back?'<button class="subtle" data-op="back">Mon agenda</button>':'')+
+      '<div class="kind">'+esc(e.categories.join(' · '))+'</div><h2>'+esc(e.title)+'</h2>'+
+      '<p class="where">'+esc([e.venue,e.address,e.city].filter(Boolean).join(' · '))+'</p>'+
+      '<div class="quick"><button data-op="like" aria-pressed="'+liked+'">'+heart(liked)+' J’aime ce type de sortie</button>'+
+      '<button data-op="save" aria-pressed="'+saved+'">'+bookmark(saved)+' '+(saved?'Enregistré':'Enregistrer')+'</button></div>'+
+      '<div id="slotArea"></div><div id="ticket"></div>'+
+      picture(e,true)+(desc?'<p class="description">'+esc(desc)+'</p>':'')+
+      (e.performers && e.performers!==e.title?'<p>'+esc(e.performers)+'</p>':'')+
+      '<h3>Plus de sorties similaires</h3><p class="hint">Sélectionne les thèmes à privilégier dans « Pour toi ».</p>'+
+      '<div class="choices">'+e.tags.map(t=>choice(t,'#'+t)).join('')+'</div>'+
+      '<button data-op="less" class="subtle">Moins comme ça</button>','event');
+    const slotsBox=$('#slotArea'), ticket=$('#ticket');
+    let file;
+    function update(message=''){
+      const multi=slots.length>1;
+      const dateText=long.format(noon(s.start))+(s.end!==s.start?' au '+long.format(noon(s.end)):'');
+      const when=[dateText,s.uncertain?'Période indicative':time(s)||'Horaire à vérifier',s.finish&&!s.uncertain?'fin '+s.finish:'',price(s),s.soldout?'Complet':''].filter(Boolean).join(' · ');
+      const inAgenda=planned(e,s);
+      const precise=!s.uncertain && s.start===s.end;
+      const urls=external(s);
+      file=precise&&inAgenda?fileShare(e,s):null;
+      ticket.innerHTML='<div class="when">'+esc(when)+'</div>'+
+        (multi?'<button class="subtle" data-op="choose">Choisir une séance ('+slots.length+')</button>':'')+
+        '<div class="web">'+urls.map(({label,href})=>'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>').join('')+'</div>'+
+        (precise?(inAgenda?
+          '<button class="primary" data-op="agenda">✓ Dans mon agenda</button>'+
+          '<div class="exports"><button data-op="ics">Calendrier Apple (.ics)</button>'+
+          (file?'<button data-op="share">Partager le fichier</button>':'')+
+          '<button data-op="remove">Retirer</button></div>':
+          '<button class="primary" data-op="plan">Ajouter à mon agenda</button>') :
+          '<p class="hint">Les jours et horaires restent à confirmer auprès du lieu. Utilise le signet pour retrouver cette sortie.</p>')+
+        '<div role="status" id="exportStatus">'+esc(message)+'</div>';
+    }
+    function choose(){
+      slotsBox.innerHTML='<h3>Choisir une séance</h3><div class="slotList">'+slots.map((v,i)=>
+        '<button data-slot="'+i+'"'+active(v===s)+'>'+esc(weekday.format(noon(v.start))+' '+label(v))+'</button>').join('')+'</div>';
+      slotsBox.scrollIntoView({block:'nearest'});
+    }
+    update();
+    if(focusDates&&slots.length>1)choose();
+    box.onclick=async ev=>{
+      const b=ev.target.closest('button');if(!b)return;
+      if(b.dataset.slot!=null){
+        s=slots[Number(b.dataset.slot)];slotsBox.replaceChildren();update();return;
+      }
+      if(b.dataset.t){tune(b);render(false);return}
+      switch(b.dataset.op){
+        case 'like': {
+          const yes=toggle('liked',e);
+          b.innerHTML=heart(yes)+(yes?' Plus de sorties similaires':' J’aime ce type de sortie');
+          b.setAttribute('aria-pressed',yes);render(false);break;
+        }
+        case 'save': {
+          const yes=toggle('saved',e);
+          b.innerHTML=bookmark(yes)+(yes?' Enregistré':' Enregistrer');
+          b.setAttribute('aria-pressed',yes);render(false);break;
+        }
+        case 'choose':if(slotsBox.childElementCount)slotsBox.replaceChildren();else choose();break;
+        case 'back':case 'agenda':openAgenda();break;
+        case 'plan': {
+          if(!planned(e,s))state.plans.push({id:e.id,title:e.title,venue:e.venue||'',start:s.start,time:s.time});
+          const stored=persist();updateCounter();refreshCard(row);
+          update(stored?'Séance ajoutée dans HORS CHAMP. Pour Calendrier Apple, ouvre le fichier .ics.':'Ajout temporaire uniquement. Stockage indisponible.');
+          break;
+        }
+        case 'remove':
+          state.plans=state.plans.filter(p=>planKey(p.id,p)!==planKey(e.id,s));
+          persist();updateCounter();render(false);if(back)openAgenda();else update('Séance retirée.');break;
+        case 'ics':exportFile(e,s);break;
+        case 'share':
+          try{await navigator.share({files:[file]})}
+          catch(err){if(err.name!=='AbortError' && $('#exportStatus'))$('#exportStatus').textContent='Partage indisponible. Utilise le lien .ics.'}
+          break;
+        case 'less':hide(e);break;
+      }
     };
   }
   $('#events').onclick=ev=>{
+    const item=ev.target.closest('article');if(!item)return;
+    const row=rows[item.dataset.i], {e}=row;
     const b=ev.target.closest('button');
-    if(!b) return;
-    const item=b.closest('article'), row=rows[item.dataset.i], {e,s}=row;
-    if(b.dataset.tag){
+    if(b?.dataset.tag){
       $('#q').value='#'+b.dataset.tag; cat='Tous'; render();window.scrollTo(0,0);return;
     }
-    switch(b.dataset.act) {
-      case 'save': {
-        const saved=state.saved.includes(e.id);
-        state.saved=saved?state.saved.filter(id=>id!==e.id):state.saved.concat(e.id);
-        persist();
-        if(cat==='Enregistrés') render(false);
-        else {
-          b.innerHTML=bookmark(!saved);
-          b.setAttribute('aria-pressed',!saved);
-          b.setAttribute('aria-label',(saved?'Enregistrer ':'Retirer ')+e.title);
-          $('#saved').innerHTML=bookmark(false)+'<span>Enregistrés</span> '+state.saved.length;
-        }
+    if(!b && window.getSelection()?.toString())return;
+    switch(b?.dataset.act){
+      case 'like':{
+        const yes=toggle('liked',e);
+        refreshCard(row);notify(yes?'Tu verras plus de sorties similaires dans « Pour toi ».':'Préférence retirée.');break;
+      }
+      case 'save':toggle('saved',e);refreshCard(row);break;
+      case 'plan':
+        if(planned(e,row.s)){openAgenda();break}
+        detail(row,false,true);
+        if(row.slots.length===1) box.querySelector('[data-op="plan"]')?.click();
         break;
-      }
-      case 'read': {
-        const extra=item.querySelector('.extra');
-        extra.hidden=!extra.hidden;
-        item.querySelector('.info p.desc, .info > p')?.classList.toggle('desc',extra.hidden);
-        b.textContent=extra.hidden?'Détails':'Réduire';
-        b.setAttribute('aria-expanded',!extra.hidden); break;
-      }
-      case 'dates':showDates(row);break;
-      case 'ics':calendar(e,s);break;
-      case 'less':hide(e);break;
+      default:detail(row);break;
     }
   };
   $('#settings').onclick=()=>{
     const choices=[...categories,'Architecture','Design','Théâtre','Jazz','Photo','Documentaire','Ciné-club','Techno','Danse','Littérature','Classique','Céramique'];
-    show('<h2>Mes goûts</h2><p>Choisis tes disciplines et tes thèmes. Tes favoris renforcent les suggestions similaires. « Moins comme ça » réduit leur place.</p><div class="choices"></div><button id="reset">Effacer mes choix et réafficher les sorties masquées</button>');
-    const buttons=$('.choices');
-    function update(){
-      buttons.innerHTML=choices.map(c=>'<button data-t="'+tag(c)+'"'+active(state.weights[tag(c)]>0)+'>'+c+'</button>').join('');
-    }
-    update();
-    buttons.onclick=ev=>{
-      const t=ev.target.dataset.t;
-      if(!t)return;
-      if(state.weights[t])delete state.weights[t];else state.weights[t]=6;
-      persist();update();render();
+    const extra=Object.keys(state.weights).filter(t=>!choices.some(c=>tag(c)===t));
+    show('<h2>Mes goûts</h2><p>Qu’aimerais-tu voir plus souvent ?</p><div class="choices">'+
+      choices.concat(extra).map(c=>choice(tag(c),c)).join('')+'</div>'+
+      '<p class="hint">Le cœur renforce les thèmes et le lieu d’une sortie. Le signet la garde dans tes favoris.</p>'+
+      '<button class="primary" id="discover">Voir mes recommandations</button>'+
+      '<button id="reset">Réinitialiser mes goûts et les sorties masquées</button>','taste');
+    box.onclick=ev=>{
+      const b=ev.target.closest('button');if(!b)return;
+      if(b.dataset.t){tune(b);render(false)}
+      if(b.id==='discover'){cat='Pour toi';clear();dialog.close();window.scrollTo(0,0)}
+      if(b.id==='reset'){state.weights={};state.hidden=[];state.liked=[];persist();render();dialog.close()}
     };
-    $('#reset').onclick=()=>{state.weights={};state.hidden=[];persist();render();dialog.close()};
   };
   $('#add').onclick=()=>{
     show('<h2>Nouvelle sortie</h2><form id="new"><label>Titre<input name="title" required></label><label>Lieu<input name="venue" required></label><label>Date<input type="date" name="start" min="'+today()+'" required></label><label>Heure<input type="time" name="time"></label><label>Discipline<select name="category">'+categories.map(c=>'<option>'+c+'</option>').join('')+'</select></label><label>Prix en euros, vide si inconnu<input name="price" type="number" min="0" step="0.01"></label><label>Tags séparés par des virgules<input name="tags"></label><label>Lien officiel<input type="url" name="url"></label><label>Description<textarea name="description"></textarea></label><button>Ajouter et enregistrer</button></form>');
@@ -360,16 +545,21 @@ function startApp() {
     const f=ev.target.files[0]; if(!f)return;
     try{
       const data=validate(JSON.parse(await f.text()));
-      if(confirm('Remplacer les favoris, sorties personnelles et goûts de cet appareil ?')){
+      if(confirm('Remplacer les favoris, agenda, sorties personnelles et goûts de cet appareil ?')){
         state=data;persist();rebuild();clear();
       }
     }catch{notify('Fichier de sauvegarde invalide.')}
     ev.target.value='';
   };
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden && (date!==today() || cat==='Pour toi')) render(false)});
-  document.addEventListener('hc-images',ev=>{
-    $('#events').classList.toggle('plain',!ev.detail);draw();
-  });
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden && date!==today()) render(false)});
+  document.addEventListener('hc-layout',()=>draw());
+  document.addEventListener('error',ev=>{
+    const img=ev.target;
+    if(img instanceof HTMLImageElement){
+      img.closest('article')?.classList.remove('illustrated');
+      img.closest('figure')?.remove();
+    }
+  },true);
   rebuild();render();
   fetch('events.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
     imported=data.events.map(prepare);

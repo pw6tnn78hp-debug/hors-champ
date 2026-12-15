@@ -35,3 +35,11 @@ Pour retraiter hors ligne un export normalisé de décembre 2026 antérieur au s
 - Les visuels sont des compositions abstraites par discipline. Aucune affiche n'est demandée aux sites des organisateurs.
 
 Les séries sans interruption de 28 jours et plus (7 si aucun horaire fiable), à lien, tarif et disponibilité constants, sont affichées comme périodes indicatives. L'export calendrier y est désactivé. Les dates sources restent dans le catalogue. Cette heuristique peut aussi regrouper une ouverture quotidienne réelle.
+
+## Essai mobile
+
+Ouvrir une sortie en touchant son titre ou le corps de la fiche. Les photos proviennent du champ media d’agenda.brussels, avec crédit lorsqu'il est renseigné. Une photo inaccessible disparaît. Les liens de programme, de billetterie et d’accueil sont affichés séparément. Les anciennes URL de visit.brussels sont adaptées au chemin français avec leur identifiant source. Aucun contrôle automatique en masse des sites externes.
+
+Le cœur augmente le poids des thèmes et du lieu. Le signet garde une fiche. Les thèmes se règlent directement dans la fiche ou dans Mes goûts. Les réglages sont immédiats et le mode compact masque les visuels, descriptions et hashtags de la liste.
+
+Mon agenda conserve les séances choisies dans le navigateur. Le fichier .ics est un export ponctuel à ouvrir et valider dans le calendrier de destination. Les heures sont converties de Bruxelles vers UTC. Il n'y a pas de synchronisation avec les calendriers personnels. L’export du profil JSON inclut l’agenda et les cœurs.

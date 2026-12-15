@@ -50,3 +50,34 @@ test('long consecutive ranges display as unconfirmed, preserving distinct ticket
   sessions[7].url='https://example.org/ticket';
   assert.equal(prepare({...e,sessions}).sessions.length,35);
 });
+const {ics,external,planKey}=require('../app.js');
+test('calendar uses Brussels winter and summer offsets, including overnight ends',()=>{
+  const jan=ics(e,{start:'2027-01-15',end:'2027-01-15',time:'19:30',finish:'21:00'});
+  assert.match(jan,/DTSTART:20270115T183000Z/);
+  assert.match(jan,/DTEND:20270115T200000Z/);
+  const may=ics(e,{start:'2027-05-01',end:'2027-05-01',time:'23:00',finish:'03:30'});
+  assert.match(may,/DTSTART:20270501T210000Z/);
+  assert.match(may,/DTEND:20270502T013000Z/);
+  assert.throws(()=>ics(e,{start:'2027-03-28',end:'2027-03-28',time:'02:30'}));
+});
+test('calendar protects line boundaries, rejects uncertain intervals and separates appointments',()=>{
+  const s={start:date,end:date,time:''};
+  const text=ics({...e,title:'É'.repeat(90)+'\nINJECT:1'},s);
+  assert.match(text,/DTSTART;VALUE=DATE:20261215/);
+  assert.ok(text.split('\r\n').every(l=>Buffer.byteLength(l)<=75));
+  assert.doesNotMatch(text,/\r\nINJECT/);
+  assert.throws(()=>ics(e,{...s,uncertain:true}));
+  assert.notEqual(planKey(e.id,s),planKey(e.id,{...s,time:'12:00'}));
+});
+test('event and ticket links remain session-specific',()=>{
+  const a=prepare({...e,page:'https://example.org/a',tickets:'https://example.org/ticket',
+    sessions:[{start:date},{start:date,tickets:'',page:'https://example.org/b'}]});
+  assert.equal(external(a.sessions[0]).length,2);
+  assert.equal(external(a.sessions[1]).length,1);
+  assert.equal(external(a.sessions[1])[0].href,'https://example.org/b');
+});
+test('hearts influence affinity independently of bookmarks',()=>{
+  const liked={...state,liked:['b']};
+  assert.ok(profile(liked,index).get('jazz')>profile({...state,saved:['b']},index).get('jazz'));
+  assert.equal(list({cat:'Enregistrés'},liked).length,0);
+});
