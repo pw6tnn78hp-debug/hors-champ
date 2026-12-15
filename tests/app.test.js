@@ -111,8 +111,16 @@ test('Artisanat reste un thème',()=>{
 test('Lecture et fermeture tactile',()=>{
   assert.deepEqual(paragraphs('Concert. Prix : 12 €'),['Concert.','Prix : 12 €']);
   const start={x:50,y:200,handle:false,top:true,bottom:false};
+  assert.equal(swipeDismiss({...start,handle:true},50,300),true);
   assert.equal(swipeDismiss(start,50,100),false);
-  assert.equal(swipeDismiss({...start,bottom:true},50,100),true);
+  assert.equal(swipeDismiss({...start,bottom:true},50,100),false);
   assert.equal(swipeDismiss({...start,handle:true},50,110),true);
   assert.equal(swipeDismiss({...start,handle:true},50,180),false);
+});
+test('Film vendredi soir filtre les horaires sans chercher le mot soir',()=>{
+  const sessions=['17:59','18:00','21:20',''].map(time=>({start:'2026-12-18',time}));
+  const row=prepare({...e,sessions});
+  const results=select(new Map([[e.id,row]]),state,{cat:'Tous',date,period:'all',query:'film vendredi soir'});
+  assert.deepEqual(results[0].slots.map(s=>s.time),['18:00','21:20']);
+  assert.equal(parseSearch('cinéma ce soir',date).from,date);
 });

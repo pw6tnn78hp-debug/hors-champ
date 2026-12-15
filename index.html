@@ -246,10 +246,6 @@ dialog::-webkit-scrollbar,.slotList::-webkit-scrollbar{display:none;width:0;heig
 .description{font-size:1.035rem;line-height:1.58;white-space:normal;max-width:63ch}
 .description p{margin:0 0 1.05em}
 .description p:first-child:not(:only-child){font-size:1.1em;line-height:1.48;letter-spacing:-.009em}
-article.illustrated .info{grid-column:2;grid-row:1}
-article.illustrated figure{grid-column:3;grid-row:1}
-article.illustrated .date{grid-column:1;grid-row:1}
-article.illustrated .marks{grid-column:4;grid-row:1}
 @media(max-width:950px){
 #filters{flex-basis:100%}
 .search{flex:1;width:auto}
@@ -257,12 +253,15 @@ article.illustrated .marks{grid-column:4;grid-row:1}
 @media(max-width:680px){
 #filters{gap:10px}
 .check span{font-size:.875rem}
-#modal[data-kind=event] .head{touch-action:none;cursor:grab}
-#modal[data-kind=event] .head:before{height:5px;width:42px;left:calc(50% - 21px);top:20px}
-#events article.illustrated{grid-template-columns:1fr 88px;grid-template-areas:"date save" "art art" "info info";gap:12px 8px;padding:18px 0}
+#modal:is([data-kind=event],[data-kind=settings],[data-kind=taste]) .head{touch-action:none;cursor:grab}
+#modal:is([data-kind=event],[data-kind=settings],[data-kind=taste]) .head:before{height:5px;width:42px;left:calc(50% - 21px);top:20px}
+#events article.illustrated{grid-template-columns:1fr 88px;grid-template-areas:"date save" "title title" "art art";gap:12px 8px;padding:18px 0}
 article.illustrated .date{grid-area:date}
 article.illustrated .marks{grid-area:save}
-article.illustrated .info{grid-area:info}
+article.illustrated .info{display:contents}
+article.illustrated .info>*{grid-column:1/-1}
+article.illustrated .info .summary{grid-area:title}
+article.illustrated .info .desc{margin:0}
 #events article.illustrated .summary{padding:0;min-height:0}
 article.illustrated figure{grid-area:art;width:100%;margin:0}
 article.illustrated figure img{width:100%;aspect-ratio:2/1;object-fit:cover;object-position:center 40%}

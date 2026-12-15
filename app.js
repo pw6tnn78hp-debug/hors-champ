@@ -164,6 +164,11 @@ function parseSearch(input,day){
     else if(/\baujourd hui\b/.test(q))take(/\baujourd hui\b/,()=>setDates(day,day));
     else take(/\bcette semaine\b/,()=>setDates(day,offset(monday(day),6)));
   }
+  take(/(?<!#)\b(?:en |le |ce )?soir\b/,m=>{
+    result.evening=true;
+    mark('Dès 18 h');
+    if(m[0]==='ce soir'&&!result.from)setDates(day,day);
+  });
   const weekdays=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   take(/(?<!#)\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)(?: prochain)?\b/,m=>{
     if(result.from||result.invalid)return;
@@ -230,6 +235,7 @@ function select(index,state,{cat,period,query,free,date,now='',parsed,allowUnkno
     if (!words.every(w=>w.startsWith('#') ? e.tags.includes(tag(w)) : e.text.includes(w))) continue;
     const slots=e.sessions.filter(s=> (bookmarks && period==='all' && !filters.from || from<=to && s.start<=to && s.end>=from)
       && (!filters.weekendsOnly || [5,6,0].includes(noon(s.start).getUTCDay()))
+      && (!filters.evening || (s.start===s.end && s.time>='18:00' && s.time<'24:00'))
       && matchesBudget(s,filters,allowUnknown)
       && !(personal && s.end===date && s.start===date && s.time && s.time!=='00:00' && s.time<now)
       && (!free || s.price===0));
@@ -306,10 +312,10 @@ function ics(e,s) {
 if(typeof module!=='undefined') module.exports={prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
 if(typeof document!=='undefined') startApp();
 
-function swipeDismiss({x,y,handle,top,bottom},endX,endY){
+function swipeDismiss({x,y,handle},endX,endY){
   const dy=endY-y;
   if(Math.abs(dy)<72 || Math.abs(dy)<Math.abs(endX-x)*1.6)return false;
-  return handle || (dy<0 && bottom) || (dy>0 && top);
+  return !!handle;
 }
 
 function startApp() {
@@ -491,11 +497,10 @@ function startApp() {
   let swipe;
   dialog.addEventListener('touchstart',ev=>{
     swipe=null;
-    if(dialog.dataset.kind!=='event'||ev.touches.length!==1||
+    if(!['event','settings','taste'].includes(dialog.dataset.kind)||ev.touches.length!==1||
        ev.target.closest('button,a,input,select,.slotList'))return;
     const t=ev.touches[0];
-    swipe={x:t.clientX,y:t.clientY,handle:!!ev.target.closest('.head'),
-      top:dialog.scrollTop<=1,bottom:dialog.scrollHeight-dialog.clientHeight-dialog.scrollTop<2};
+    swipe={x:t.clientX,y:t.clientY,handle:!!ev.target.closest('.head')};
   },{passive:true});
   dialog.addEventListener('touchcancel',()=>swipe=null,{passive:true});
   dialog.addEventListener('touchend',ev=>{
