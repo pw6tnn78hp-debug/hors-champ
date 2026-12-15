@@ -218,3 +218,10 @@ test('recover likes and saves without losing the malformed original',()=>{
   assert.deepEqual(v.saved,['a']);assert.deepEqual(v.liked,['b']);
   assert.equal(m.get('profile-recovery'),raw);
 });
+test('organizer event outranks Visit, but generic home and ticket links do not',()=>{
+  const agenda='https://www.visit.brussels/fr/agenda/test',url='https://example.be/fr/event/123';
+  assert.equal(external({agenda,page:agenda,url})[0].href,url);
+  assert.equal(external({agenda,page:'https://example.be/fr/'})[0].href,agenda);
+  assert.equal(external({agenda,page:agenda,url,tickets:url})[0].href,agenda);
+  assert.equal(external({agenda,page:'https://example.be/billetterie/show'})[0].label,'Réserver');
+});

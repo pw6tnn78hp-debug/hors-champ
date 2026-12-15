@@ -354,7 +354,14 @@ function brusselsTime(day,hour) {
 function external(s) {
   const links=[], seen=new Set();
   const booking=/^https?:\/\/(?:tickets?\.|(?:www\.)?feverup\.com\/)|\/(?:book-tickets|subscribe|billetterie)(?:[.?/]|$)/i.test(s.page||'');
-  const primary=safeURL(!booking&&s.page)||safeURL(s.agenda)||safeURL(s.page)||safeURL(s.url)||safeURL(s.homepage);
+  const organizer=[s.page,s.url].map(safeURL).find(href=>{
+    if(!href)return false;
+    const u=new URL(href);
+    return !/(^|[.])visit[.]brussels$/.test(u.hostname) &&
+      !/^\/(?:[a-z]{2}\/?)?(?:agenda|events|tickets|home|programme|calendar|index\.php)?\/?$/i.test(u.pathname) &&
+      (href===safeURL(s.page)||href!==safeURL(s.tickets));
+  });
+  const primary=organizer||safeURL(s.agenda)||safeURL(s.page)||safeURL(s.url)||safeURL(s.homepage);
   const visit=primary&&/(^|[.])visit[.]brussels$/.test(new URL(primary).hostname);
   for(const [label,url] of [[visit?'Visit Brussels':booking&&primary===s.page?'Réserver':'Site',primary],
       ['Billets',s.tickets|| (booking?s.page:'')]]){

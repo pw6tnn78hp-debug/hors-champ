@@ -159,6 +159,15 @@ def main():
     from independent import enrich
     import os
     enrich(data,today,root=ROOT,live=os.environ.get("GITHUB_REF")=="refs/heads/main")
+    from fares import fill
+    from independent import SITES,fetch
+    import json
+    live=os.environ.get('GITHUB_REF')=='refs/heads/main'
+    previous={}
+    if live:
+        try:previous=json.loads((ROOT/'events.json').read_text())
+        except (OSError,ValueError):pass
+    fill(data,today.toordinal(),SITES,fetch if live else None,previous)
     write_snapshot(ROOT/'events.json',data)
 
 def self_test():
