@@ -43,3 +43,9 @@ Ouvrir une sortie en touchant son titre ou le corps de la fiche. Les photos prov
 Le cœur augmente le poids des thèmes et du lieu. Le signet garde une fiche. Les thèmes se règlent directement dans la fiche ou dans Mes goûts. Les réglages sont immédiats et le mode compact masque les visuels, descriptions et hashtags de la liste.
 
 Mon agenda conserve les séances choisies dans le navigateur. Le fichier .ics est un export ponctuel à ouvrir et valider dans le calendrier de destination. Les heures sont converties de Bruxelles vers UTC. Il n'y a pas de synchronisation avec les calendriers personnels. L’export du profil JSON inclut l’agenda et les cœurs.
+
+### Recherche et fiches mobiles
+
+La recherche en français se fait localement. Essayer « une expo d’art pour le week-end du 16 janvier à moins de 15 euros autour de Schaerbeek ». Les critères reconnus apparaissent sous la recherche. Le week-end couvre vendredi à dimanche. Les alentours sont une liste indicative de communes consultable dans « Zones incluses ». Les prix inconnus sont exclus du budget sauf demande explicite. Une période sélectionnée manuellement remplace celle de la phrase jusqu’à la prochaine saisie.
+
+Artisanat rejoint Ateliers et reste accessible par #artisanat. Les fiches s’ouvrent au toucher et se ferment avec la croix ou par balayage vertical sur leur en-tête. En fin de texte, balayer encore vers le haut. Les liens ouvrent le site indiqué dans le même onglet et peuvent être copiés.

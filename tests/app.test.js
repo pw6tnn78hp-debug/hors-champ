@@ -81,3 +81,38 @@ test('hearts influence affinity independently of bookmarks',()=>{
   assert.ok(profile(liked,index).get('jazz')>profile({...state,saved:['b']},index).get('jazz'));
   assert.equal(list({cat:'Enregistrés'},liked).length,0);
 });
+
+const {parseSearch,paragraphs,swipeDismiss}=require('../app.js');
+test('Week-end, commune et plafond strict',()=>{
+  const query='Je cherche une expo d’art pour le weekend du 16 janvier, à moins de 15 euros, autour de Schaerbeek';
+  const parsed=parseSearch(query,date);
+  assert.deepEqual([parsed.from,parsed.to,parsed.words],['2027-01-15','2027-01-17',[]]);
+  const count=(price,allowUnknown=false,start='2027-01-16',city='Schaerbeek')=>{
+    const row=prepare({...e,city,categories:['Art'],sessions:[{start,price}]});
+    return select(new Map([[e.id,row]]),state,{cat:'Tous',date,period:'all',query,allowUnknown}).length;
+  };
+  assert.equal(count(14.99),1);
+  assert.equal(count(15),0);
+  assert.equal(count(null),0);
+  assert.equal(count(null,true),1);
+  assert.equal(count(0,false,'2027-01-18'),0);
+  assert.equal(count(0,false,'2027-01-16','Uccle'),0);
+});
+test('Dates et texte libre',()=>{
+  assert.equal(parseSearch('expo le 31 février',date).invalid,true);
+  assert.equal(parseSearch('concert samedi',date).from,'2026-12-19');
+  assert.deepEqual(parseSearch('Miles Davis',date).words,['miles','davis']);
+});
+test('Artisanat reste un thème',()=>{
+  const row=prepare({...e,categories:['Artisanat','Ateliers']});
+  assert.deepEqual(row.categories,['Ateliers']);
+  assert.ok(row.tags.includes('artisanat'));
+});
+test('Lecture et fermeture tactile',()=>{
+  assert.deepEqual(paragraphs('Concert. Prix : 12 €'),['Concert.','Prix : 12 €']);
+  const start={x:50,y:200,handle:false,top:true,bottom:false};
+  assert.equal(swipeDismiss(start,50,100),false);
+  assert.equal(swipeDismiss({...start,bottom:true},50,100),true);
+  assert.equal(swipeDismiss({...start,handle:true},50,110),true);
+  assert.equal(swipeDismiss({...start,handle:true},50,180),false);
+});

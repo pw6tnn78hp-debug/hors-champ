@@ -215,6 +215,61 @@ dialog{width:100%;max-width:none;max-height:92dvh;border-radius:24px 24px 0 0;ma
 .compact .info .venue{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 @media(max-width:395px){.top .eyebrow{display:none}.tools{width:100%;justify-content:space-between}}
+/* Reading and navigation */
+dialog,.slotList{scrollbar-width:none}
+dialog::-webkit-scrollbar,.slotList::-webkit-scrollbar{display:none;width:0;height:0}
+#close{height:44px;width:44px;min-height:44px;padding:0;border-radius:50%;background:none}
+#close:hover{background:var(--tint)}
+.head{padding:4px 0}
+#free{position:absolute;opacity:0;pointer-events:none}
+.check{position:relative;display:inline-flex;min-height:44px}
+.check span{height:36px;border-radius:26px;padding:0 12px;display:inline-flex;align-items:center;gap:7px;background:var(--tint);font-size:.92rem}
+.check span:before{content:'';width:9px;height:9px;border-radius:50%;border:1.5px solid currentColor}
+.check :checked+span{background:var(--hc-fg);color:var(--hc-bg)}
+.check :checked+span:before{background:currentColor}
+.check :focus-visible+span{outline:2px solid currentColor;outline-offset:3px}
+#filters{flex:1;justify-content:flex-end;min-width:0}
+.search{width:min(100%,490px);min-width:0}
+#criteria{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;font-size:.925rem;line-height:1.5}
+#criteria:not(:empty){padding:10px 0}
+#criteria button,#example{text-decoration:underline;text-underline-offset:4px}
+#criteria details{max-width:38ch}
+#criteria summary{padding:7px 0}
+#example{font-size:.875rem;min-height:36px}
+#suggestion{background:var(--tint);border-radius:16px;padding:8px 16px;margin-top:8px}
+#suggestion button{text-align:left;justify-content:flex-start;line-height:1.4;padding:6px 0}
+.web{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-block:12px}
+.destination{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);gap:10px}
+.destination a{display:block;flex:1;min-width:0;padding:12px 0;text-decoration:none;line-height:1.3;font-size:1rem}
+.destination a small{display:block;font-weight:400;font-size:.84rem;margin-top:3px;opacity:.78}
+.destination button{min-width:57px;font-size:.84rem;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.description{font-size:1.035rem;line-height:1.58;white-space:normal;max-width:63ch}
+.description p{margin:0 0 1.05em}
+.description p:first-child:not(:only-child){font-size:1.1em;line-height:1.48;letter-spacing:-.009em}
+article.illustrated .info{grid-column:2;grid-row:1}
+article.illustrated figure{grid-column:3;grid-row:1}
+article.illustrated .date{grid-column:1;grid-row:1}
+article.illustrated .marks{grid-column:4;grid-row:1}
+@media(max-width:950px){
+#filters{flex-basis:100%}
+.search{flex:1;width:auto}
+}
+@media(max-width:680px){
+#filters{gap:10px}
+.check span{font-size:.875rem}
+#modal[data-kind=event] .head{touch-action:none;cursor:grab}
+#modal[data-kind=event] .head:before{height:5px;width:42px;left:calc(50% - 21px);top:20px}
+#events article.illustrated{grid-template-columns:1fr 88px;grid-template-areas:"date save" "art art" "info info";gap:12px 8px;padding:18px 0}
+article.illustrated .date{grid-area:date}
+article.illustrated .marks{grid-area:save}
+article.illustrated .info{grid-area:info}
+#events article.illustrated .summary{padding:0;min-height:0}
+article.illustrated figure{grid-area:art;width:100%;margin:0}
+article.illustrated figure img{width:100%;aspect-ratio:2/1;object-fit:cover;object-position:center 40%}
+#events article.illustrated h2{margin-top:5px}
+.description{font-size:1rem;line-height:1.56}
+#q{font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -237,10 +292,12 @@ dialog{width:100%;max-width:none;max-height:92dvh;border-radius:24px 24px 0 0;ma
       <button data-period="all">À venir</button><button data-period="today">Aujourd’hui</button><button data-period="week">Cette semaine</button><button data-period="weekend">Week-end</button>
     </div>
     <div id="filters">
-      <label class="search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg><input id="q" type="search" aria-label="Recherche" placeholder="Lieu, artiste, #tag…"></label>
-      <label class="check"><input type="checkbox" id="free">Gratuit</label>
+      <label class="search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg><input id="q" type="search" aria-label="Recherche" placeholder="Une expo ce week-end…"></label>
+      <label class="check"><input type="checkbox" id="free"><span>Gratuit</span></label>
     </div>
   </div>
+  <div id="suggestion" hidden><button type="button" id="example">Expo d’art ce week-end, à moins de 15 € autour de Schaerbeek</button></div>
+  <div id="criteria" role="status"></div>
   <div class="meta"><span id="status" role="status">Chargement…</span><button id="clear" hidden>Effacer les filtres</button></div>
   <div id="events"></div>
   <button id="more" hidden>Voir la suite</button>
@@ -250,7 +307,7 @@ dialog{width:100%;max-width:none;max-height:92dvh;border-radius:24px 24px 0 0;ma
   <p id="source"></p>
   <p>Les préférences restent sur cet appareil. Vérifie les tarifs et les horaires auprès des organisateurs.</p>
 </footer>
-<dialog id="modal" aria-label="Hors Champ"><div class="head"><button id="close">Fermer ✕</button></div><div id="modalbody"></div></dialog>
+<dialog id="modal" aria-label="Hors Champ"><div class="head"><button id="close" aria-label="Fermer"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round"><path d="M5 5l14 14m0-14L5 19"/></svg></button></div><div id="modalbody"></div></dialog>
 <div id="notice" role="status" hidden></div>
 <script src="app.js"></script><script src="appearance.js"></script>
 </body></html>
