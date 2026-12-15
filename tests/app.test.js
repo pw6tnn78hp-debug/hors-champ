@@ -156,3 +156,41 @@ test('Sélection hebdomadaire variée et sans séance complète',()=>{
   assert.ok(picks.every(p=>!p.s.soldout));
   assert.equal(weekly(data,state,date,'21:00').length,0);
 });
+const {remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll}=require('../app.js');
+test('Dernière chance écarte les dates provisoires et la limite du catalogue',()=>{
+  const ex=prepare({...e,categories:['Art'],sessions:[{start:date,time:'00:00'}]});
+  assert.equal(lastChance(ex,date),'');
+  ex.sessions[0].end=offset(date,6);
+  assert.equal(lastChance(ex,date),offset(date,6));
+  assert.equal(lastChance(ex,date,offset(date,6)),'');
+  ex.sessions[0].end=offset(date,7);
+  assert.equal(lastChance(ex,date),'');
+});
+test('Ce soir garde les séances futures non complètes',()=>{
+  const slots=['17:00','19:30','21:00','22:00'].map(time=>({start:date,end:date,time,soldout:time==='21:00'}));
+  assert.equal(remainingTonight([{slots}],date,'20:00')[0].s.time,'22:00');
+  assert.equal(remainingTonight([{slots}],date,'23:00').length,0);
+});
+test('Distance indicative et lieux inconnus',()=>{
+  assert.equal(point({venue:'Inconnu'}),null);
+  const a=point({venue:'Flagey'});
+  assert.equal(relative(a,a).km,0);
+  assert.ok(relative(a,[a[0]+.01,a[1]]).km>1);
+});
+test('Édition déterministe et favoris par lieu',()=>{
+  assert.deepEqual(issue(index,state,date,'08:00'),issue(index,state,date,'08:00'));
+  assert.ok(profile({...state,follow:['@a']},index).get('@a')>0);
+});
+test('Réponses limitées aux identifiants de la proposition',()=>{
+  const id='12345678-1234-1234-1234-123456789012',ids=['hc-'+'a'.repeat(24),'hc-'+'b'.repeat(24)];
+  const hash=v=>'#choix='+encodeURIComponent(JSON.stringify([id,ids,id,v]));
+  assert.deepEqual(decodePoll(hash(ids)).votes,ids);
+  assert.equal(decodePoll(hash([ids[0],ids[0]])),null);
+  assert.equal(decodePoll(hash(['bad'])),null);
+  assert.equal(decodePoll('#choix=%zz'),null);
+});
+test('Réponse locale limitée à des filtres autorisés',()=>{
+  assert.equal(interpretLocal('["concert","jazz","samedi"]'),'concert jazz samedi');
+  assert.equal(interpretLocal('["<b>texte</b>"]'),'');
+  assert.equal(interpretLocal('invalide'),'');
+});

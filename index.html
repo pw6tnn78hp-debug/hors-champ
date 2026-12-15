@@ -246,7 +246,7 @@ dialog::-webkit-scrollbar,.slotList::-webkit-scrollbar{display:none;width:0;heig
 .destination button{min-width:57px;font-size:.84rem;min-height:44px;text-decoration:underline;text-underline-offset:3px}
 .description{font-size:1.035rem;line-height:1.58;white-space:normal;max-width:63ch}
 .description p{margin:0 0 1.05em}
-.description p:first-child:not(:only-child){font-size:1.1em;line-height:1.48;letter-spacing:-.009em}
+
 @media(max-width:950px){
 #filters{flex-basis:100%}
 .search{flex:1;width:auto}
@@ -290,6 +290,28 @@ body{padding-top:calc(env(safe-area-inset-top,0px) + 10px)}
 .tools button{min-height:44px}
 dialog{max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - 10px))}
 }
+#modal:not(.keyboard) #close:focus{outline:none}
+#modalbody .description p{font-family:inherit;font-weight:400;font-size:1rem;line-height:1.58;letter-spacing:normal;text-transform:none;-webkit-text-size-adjust:100%}
+#modalbody .destination a{font:inherit;font-weight:400;letter-spacing:normal;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;overflow-wrap:anywhere;display:block}
+.destination button{opacity:.7}.destination svg{width:17px}
+#edition{line-height:1.3;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+#explore,.placeTools{display:flex;align-items:center;gap:18px;font-size:.88rem;white-space:nowrap;overflow:auto;scrollbar-width:none}
+#explore::-webkit-scrollbar{display:none}
+#explore button{flex:none;min-height:44px}
+#explore button[aria-pressed=true],.placeTools button[aria-pressed=true]{text-decoration:underline;text-underline-offset:6px;font-weight:600}
+#modeNote:not(:empty){padding:6px 0 12px}
+[hidden]{display:none!important}
+#modalbody .radar{position:relative;border:1px solid var(--line);border-radius:50%;width:min(100%,385px);aspect-ratio:1;margin:20px auto;background:radial-gradient(circle,currentColor 0 3px,transparent 4px 34.8%,var(--line) 35%,transparent 35.6%),linear-gradient(90deg,transparent 49.8%,var(--line) 50%,transparent 50.2%),linear-gradient(transparent 49.8%,var(--line) 50%,transparent 50.2%)}
+.radar span{position:absolute;left:48%;top:2%;font-size:.72rem}
+.radar button{position:absolute;transform:translate(-50%,-50%);width:29px;height:29px;min-height:29px;border-radius:50%;color:var(--hc-bg);background:var(--hc-fg);font-size:.8rem}
+#modalbody details{border-top:1px solid var(--line);scroll-margin-top:60px}
+#modalbody summary{padding:14px 0}
+#pollSearch{width:100%;padding:12px 0;border-bottom:1px solid var(--line);font-size:16px}
+.ballot{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.ballot button[data-v]{font-size:1.25rem;width:44px;flex-shrink:0}
+.ballot button[data-read]{display:block;flex:1;text-align:left;padding:12px 0}
+.ballot small{display:block;margin-top:5px}
+button:disabled{opacity:.48;cursor:default}
 </style>
 </head>
 <body>
@@ -304,7 +326,7 @@ dialog{max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - 10px))}
       <button id="appearance" aria-label="Apparence"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 7h6m4 0h10M2 17h11m4 0h5"/><circle cx="10" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg><span>Réglages</span></button>
     </div>
   </div>
-  <div class="titleline"><h1>HORS CHAMP.</h1><div id="edition"></div></div>
+  <div class="titleline"><h1>HORS CHAMP.</h1><button id="edition" aria-label="Lire l’édition du lundi"></button></div>
   <nav id="nav" aria-label="Disciplines"></nav><div id="facets" hidden></div>
 </header>
 <main>
@@ -317,6 +339,8 @@ dialog{max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - 10px))}
       <label class="check"><input type="checkbox" id="free"><span>Gratuit</span></label>
     </div>
   </div>
+  <div id="explore" aria-label="Explorer"><button data-focus="tonight">Ce soir</button><button data-focus="ending">Dernière chance</button><button data-focus="follow">Mes lieux</button><button data-focus="direct">Sources directes</button><button id="near">Autour de moi</button><button id="poll">À plusieurs</button><button id="localAI" hidden>Reformuler sur cet appareil</button></div>
+  <div id="modeNote" class="hint"></div>
   <div id="suggestion" hidden><button type="button" id="example">Expo d’art ce week-end, à moins de 15 € autour de Schaerbeek</button></div>
   <div id="criteria" role="status"></div>
   <div class="meta"><span id="status" role="status">Chargement…</span><button id="clear" hidden>Effacer les filtres</button></div>
