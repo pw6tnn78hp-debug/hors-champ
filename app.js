@@ -17,6 +17,20 @@ const safeURL = value => {
   return '';
 };
 
+// Some weekly opening calendars are exported as every day, including
+// midnight placeholders. Keep source records intact, but never offer an
+// unverified appointment when a long run has no gaps or distinct booking data.
+function displaySlots(slots) {
+  if(slots.length<7 || slots.some(s=>s.end!==s.start || s.price!==slots[0].price ||
+      s.soldout!==slots[0].soldout || s.url!==slots[0].url)) return slots;
+  const days=new Set(slots.map(s=>s.start));
+  const first=slots[0], end=slots[slots.length-1].end;
+  if(days.size!==1+(noon(end)-noon(first.start))/86400000) return slots;
+  const noTime=slots.every(s=>!s.time || s.time==='00:00');
+  if(days.size<(noTime?7:28)) return slots;
+  return [{...first,time:'',end,uncertain:true}];
+}
+
 function prepare(e) {
   const tags = [...new Set([...e.tags,...e.categories].map(tag).filter(Boolean))];
   const text = norm([e.title,e.venue,e.city,e.description,e.performers,...tags,...e.categories].join(' '));
@@ -25,7 +39,7 @@ function prepare(e) {
     price: Object.hasOwn(s,'price') ? s.price : e.price,
     soldout:s.soldout ?? e.soldout, url:s.url ?? e.url
   }));
-  return {...e,text,tags,sessions};
+  return {...e,text,tags,sessions:displaySlots(sessions)};
 }
 
 function profile(state, index) {
@@ -54,7 +68,7 @@ function rank(row, weights, day) {
   const date = Math.max(0,(+noon(s.start)-day)/86400000);
   const quality = (time?1:0) + (e.description?0.7:0) + (s.url?0.3:0);
   const editorial = e.categories.some(c=>c!=='Culture'&&c!=='Ateliers')?1.3:0;
-  row.score=editorial+signal/Math.sqrt(e.tags.length||1)+quality+4/(1+date/5);
+  row.score=editorial-(s.uncertain?1:0)+signal/Math.sqrt(e.tags.length||1)+quality+4/(1+date/5);
 }
 
 // Limit repetition in the opening selection. The remaining list stays ranked.
@@ -176,7 +190,8 @@ function startApp() {
   function actions(s) {
     const url=safeURL(s.url);
     return (url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">Infos et billets</a>':'')+
-      '<button data-act="ics">Agenda</button><button data-act="less">Moins comme ça</button>';
+      (s.uncertain?'':'<button data-act="ics">Agenda</button>')+
+      '<button data-act="less">Moins comme ça</button>';
   }
   function card({e,s,slots,reason},i) {
     const saved=state.saved.includes(e.id);
@@ -186,10 +201,11 @@ function startApp() {
     return '<article data-i="'+i+'"><div class="date"><span class="day">'+(range?'Jusqu’au':weekday.format(noon(s.start)))+'</span>'+
       '<span class="num">'+dd(range?s.end:s.start)+'</span>'+
       (range?'<span class="dateEnd">Du '+dd(s.start)+'</span>':'')+
-      '<span class="time">'+esc(range?'Horaires à vérifier':time(s))+'</span></div>'+
+      '<span class="time">'+esc(s.uncertain?'':range?'Horaires à vérifier':time(s))+'</span></div>'+
       '<div class="info"><div class="summary"><span class="kind">'+esc(e.categories.join(' · '))+'</span>'+
       (reason?'<span class="reason">Pour toi · '+esc(reason)+'</span>':'')+
       '<h2>'+esc(e.title)+'</h2></div><div class="venue">'+esc([e.venue,e.city,!multi?price(s):slots.length+' séances',s.soldout?'Complet':''].filter(Boolean).join(' · '))+'</div>'+
+      (s.uncertain?'<div class="reason">Période indicative · Jours et horaires à confirmer auprès du lieu</div>':'')+
       (desc?'<p class="desc">'+esc(desc)+'</p>':'')+
       '<div class="tags">'+e.tags.map(t=>'<button data-tag="'+esc(t)+'">#'+esc(t)+'</button>').join('')+'</div>'+
       '<div class="actions">'+(multi?'<button data-act="dates">Voir les séances</button>':actions(s))+

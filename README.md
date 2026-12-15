@@ -33,3 +33,5 @@ Pour retraiter hors ligne un export normalisé de décembre 2026 antérieur au s
 - Pour toi tient compte des choix explicites, des signets, des masquages, des dates et du lieu. Le début de liste varie les lieux et les disciplines. Les signets influencent le prochain classement. Tous donne accès au calendrier chronologique. Les hashtags sont recherchés à l'identique, sans accents.
 - Les signets sont attachés à la fiche. Une séance se choisit avant l'export .ics. Les données utilisateur restent dans le navigateur et peuvent être transférées via export et import JSON. Les réglages graphiques sont propres à chaque appareil.
 - Les visuels sont des compositions abstraites par discipline. Aucune affiche n'est demandée aux sites des organisateurs.
+
+Les séries sans interruption de 28 jours et plus (7 si aucun horaire fiable), à lien, tarif et disponibilité constants, sont affichées comme périodes indicatives. L'export calendrier y est désactivé. Les dates sources restent dans le catalogue. Cette heuristique peut aussi regrouper une ouverture quotidienne réelle.

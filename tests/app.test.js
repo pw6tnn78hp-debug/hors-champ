@@ -38,3 +38,15 @@ test('ranges include Friday and Sunday',()=>{
   const item=prepare({...b,sessions:[{start:'2026-12-14',end:'2026-12-18'}]});
   assert.equal(select(new Map([['b',item]]),state,{date,period:'weekend',query:'',cat:'Tous'}).length,1);
 });
+test('long consecutive ranges display as unconfirmed, preserving distinct tickets and gaps',()=>{
+  const sessions=Array.from({length:35},(_,i)=>({start:offset(date,i),time:'14:00'}));
+  const range=prepare({...e,sessions}).sessions;
+  assert.equal(range.length,1);
+  assert.equal(range[0].uncertain,true);
+  assert.equal(range[0].end,sessions.at(-1).start);
+  assert.equal(prepare({...e,sessions:sessions.slice(0,10)}).sessions.length,10);
+  assert.equal(prepare({...e,sessions:sessions.filter((_,i)=>i!==3)}).sessions.length,34);
+  assert.equal(prepare({...e,sessions:sessions.map(s=>({...s,time:'00:00'}))}).sessions[0].time,'');
+  sessions[7].url='https://example.org/ticket';
+  assert.equal(prepare({...e,sessions}).sessions.length,35);
+});
