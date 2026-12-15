@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node --check app.js && node --check appearance.js && node --check sw.js
+      - run: node --check app.js && node --check appearance.js && node --check sw.js && node --test tests/app.test.js
       - run: python3 -m py_compile collect.py agenda.py agenda_import.py && python3 -m unittest discover -s tests
   probe:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'develop'
@@ -25,7 +25,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Day in Brussels
+        id: day
+        run: echo "date=$(TZ=Europe/Brussels date +%F)" >> "$GITHUB_OUTPUT"
+      - name: Reuse the daily preview when the importer is unchanged
+        uses: actions/cache@v4
+        id: snapshot
+        with:
+          path: events.json
+          key: agenda-preview-${{ steps.day.outputs.date }}-${{ hashFiles('agenda.py', 'agenda_import.py', 'catalogue.py') }}
       - run: python3 agenda_import.py
+        if: steps.snapshot.outputs.cache-hit != 'true'
         env:
           AGENDA_CLIENT_ID: ${{ secrets.AGENDA_CLIENT_ID }}
           AGENDA_CLIENT_SECRET: ${{ secrets.AGENDA_CLIENT_SECRET }}
@@ -36,6 +46,7 @@ jobs:
         with:
           name: hors-champ-preview
           path: preview
+          retention-days: 7
   collect:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: verify

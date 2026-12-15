@@ -6,6 +6,6 @@ class AgendaTest(unittest.TestCase):
         a=normalize(x,dt.date(2027,1,1),dt.date(2027,7,1))
         self.assertEqual(len(a),2)
         self.assertNotEqual(a[0]['id'],a[1]['id'])
-        self.assertEqual(a[0]['categories'],['Cinéma'])
+        self.assertEqual(a[0]['labels'],['Cinéma'])
         x['is_canceled']=True
         self.assertEqual(normalize(x,dt.date(2027,1,1),dt.date(2027,7,1)),[])

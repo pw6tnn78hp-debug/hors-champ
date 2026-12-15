@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+events.tmp
+.env
+preview/
+_site/

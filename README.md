@@ -1,29 +1,35 @@
-# HORS CHAMP. — v0.1
+# HORS CHAMP. Bruxelles · V0.2
 
-PWA personnelle, sans dépendances ni API payante. Interface française, fuseau Bruxelles. L'édition affichée change chaque lundi. Pas de notification automatique.
+Branche de travail develop. La V0.1 sur main et son adresse restent distinctes. Cette branche ne déploie rien sur Pages lors des tests de la PR.
 
-## Essai local sur Mac
-1. Décompresser le ZIP.
-2. Ouvrir Terminal, saisir `cd ` puis glisser le dossier hors-champ dans Terminal et valider.
-3. Exécuter `python3 -m http.server 8000`.
-4. Ouvrir http://localhost:8000 dans Safari. Ctrl+C arrête le serveur.
+## Démarrage
 
-## Publication gratuite (GitHub Pages)
-Créer un compte GitHub et un dépôt public nommé `hors-champ`. Dans le dépôt, Add file > Upload files : téléverser le contenu du dossier (pas le dossier lui-même). Pour inclure le dossier caché `.github`, utiliser Git ou créer le fichier `.github/workflows/collect.yml` via l'éditeur GitHub. Settings > Pages > Deploy from a branch > main / root > Save. Ouvrir l'adresse fournie par GitHub Pages. Les données publiées dans events.json sont publiques ; ne jamais y mettre de données privées ou de secrets. Les favoris restent dans le navigateur. Les quotas et conditions de GitHub peuvent évoluer.
+Python 3.11+ avec les fuseaux IANA et Node 20+ suffisent. Aucun paquet à installer.
+Depuis le répertoire du projet, lancer les vérifications hors ligne.
 
-Sur iPhone/iPad : ouvrir cette adresse dans Safari, Partager > Sur l'écran d'accueil. Sur Mac (Safari récent) : Fichier > Ajouter au Dock. HTTPS est nécessaire pour le service worker hors localhost.
-
-## Données
-La base initiale est volontairement vide : aucun événement fictif n'est présenté comme réel. Ajouter des événements avec le bouton prévu, ou remplir events.json avec des événements vérifiés. Exemple de structure (fictif, à ne pas publier comme réel) :
-
-```json
-{"events":[{"id":"exemple-1","title":"Exemple fictif","start":"2027-01-15","venue":"Bruxelles","categories":["Art"],"tags":["exposition"],"price":null,"description":"Exemple de structure","url":"https://example.org","time":"19:00"}]}
+```sh
+python3 -m unittest discover -s tests
+node --test tests/app.test.js
+node --check appearance.js && node --check sw.js
 ```
 
-Catégories : Cinéma, Scène, Festivals, Art, Artisanat, Concerts, Nuit, Culture. `end` facultatif = dernier jour inclus dans l'affichage. Prix null = inconnu. URL officielle obligatoire pour les imports. Les dates doivent être ISO YYYY-MM-DD. Le collecteur générique accepte des flux JSON respectant ce format : ajouter {"name":"identifiant-source","url":"https://..."} dans le tableau sources.json. Aucun flux réel n'est configuré ou vérifié. Les adaptateurs propres aux sites bruxellois restent à développer. Le workflow GitHub Actions tente une actualisation quotidienne à 04:15 UTC si activé ; son horaire n'est pas garanti. Sans source, il conserve la programmation existante. Il ne fait pas de déduplication inter-sources. Vérifier les conditions d'utilisation des sources avant intégration.
+Le dépôt contient un catalogue vide. La sauvegarde privée inclut la programmation dans events.json. Pour ouvrir l'application en local, lancer la commande suivante puis ouvrir http://127.0.0.1:8000/ dans le navigateur.
 
-## Agenda et préférences
-Le bouton Agenda exporte un ICS journée entière (horaire textuel en description, pas de synchronisation). Ouvrir le fichier dans Calendrier Apple ; le comportement iOS dépend du navigateur et de la version. Les favoris augmentent le poids des tags, « Moins comme ça » les réduit et masque la fiche. Les données sont locales, sans compte ; exporter/importer une sauvegarde JSON pour transférer manuellement les préférences. Ne pas importer de sauvegardes non fiables.
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
 
-## Limites / suite
-Pas de flux réel, pas de notifications, pas de synchronisation multi-appareils, pas de recherche sémantique, pas de carte, pas de vérification des places ni de classement éditorial automatisé. Le classement actuel repose sur les tags et la date. Les fichiers JavaScript ont été vérifiés syntaxiquement ; le comportement sur appareils Apple et le déploiement GitHub restent à tester.
+Pour actualiser le catalogue, utiliser uniquement les accès autorisés à agenda.brussels. Définir AGENDA_CLIENT_ID et AGENDA_CLIENT_SECRET dans l'environnement du processus puis lancer `python3 agenda_import.py`. Ne jamais les placer dans le navigateur, les journaux ou les fichiers versionnés. Ne pas publier les données sans vérifier les conditions de réutilisation. La source est créditée dans l'application. Les quatre collecteurs indépendants restent désactivés.
+
+Une collecte parcourt les pages séquentiellement, avec une pause de 300 ms entre pages, sans nouvelle tentative automatique en cas d'erreur. L'écriture est atomique après validation. La PR réutilise le catalogue du jour si le code d'import reste identique. Le déploiement Pages est réservé à main. Le lien privé de démonstration est une copie datée et indépendante.
+
+Pour retraiter hors ligne un export normalisé de décembre 2026 antérieur au schéma 2, utiliser `python3 catalogue.py ancien.json events.json`. Cette conversion ne peut pas récupérer les champs écartés par l'ancien import.
+
+## Catalogue et usage
+
+- Les dates de début sont limitées à six mois calendaires. Les périodes déjà commencées conservent leurs vraies bornes. Une période ne garantit aucune ouverture quotidienne. Une heure source 00:00 reste à confirmer.
+- Le classement utilise les libellés, les titres et quelques mentions précises de genre. Les activités sportives explicites sont exclues. Une sortie peut avoir plusieurs disciplines. Les rapprochements de séances s'appuient sur le titre, le lieu, la commune et des indices concordants. Des titres ambigus peuvent subsister.
+- Le schéma 2 regroupe les séances. Chaque séance hérite du prix, du lien et de la disponibilité de sa fiche sauf valeur explicitement fournie. Un tarif inconnu reste distinct d'une gratuité. Les disponibilités sont celles du dernier relevé.
+- Pour toi tient compte des choix explicites, des signets, des masquages, des dates et du lieu. Le début de liste varie les lieux et les disciplines. Les signets influencent le prochain classement. Tous donne accès au calendrier chronologique. Les hashtags sont recherchés à l'identique, sans accents.
+- Les signets sont attachés à la fiche. Une séance se choisit avant l'export .ics. Les données utilisateur restent dans le navigateur et peuvent être transférées via export et import JSON. Les réglages graphiques sont propres à chaque appareil.
+- Les visuels sont des compositions abstraites par discipline. Aucune affiche n'est demandée aux sites des organisateurs.
