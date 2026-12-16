@@ -1,6 +1,6 @@
 (()=>{
   'use strict';
-  const key='hc-v2-appearance';
+  const key=profileKey(activeId()).replace('hc-v2-profile','hc-v2-appearance');
   const fonts=['Helvetica, Arial, sans-serif','Georgia, serif','Times New Roman, serif','Courier New, monospace','system-ui, sans-serif'];
   const defaults={bg:'#E1E5EA',fg:'#252522',title:fonts[0],images:'yes',body:fonts[0],size:24,weight:400,space:22,mode:'light'};
   let theme={...defaults};

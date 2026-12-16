@@ -45,3 +45,18 @@ class Calendars(unittest.TestCase):
         self.assertEqual(list(calendar('Fuse','Fri 18 Dec <a href="https://other.invalid/events/">Fuse presents: test</a>',day)),[])
     def test_expired(self):
         self.assertEqual(enrich({'events':[]},date(2028,1,1))['events'],[])
+
+class MultiplexTests(unittest.TestCase):
+    def test_salle_et_seance(self):
+        from independent import screenings
+        import json
+        event={'@type':'ScreeningEvent','name':'Film','location':{'name':'UGC De Brouckère'},'startDate':'2027-01-04T18:15:00Z'}
+        page='<script type="application/ld+json">'+json.dumps({'@graph':[event,event,dict(event,startDate='2027-01-04'),dict(event,eventStatus='EventCancelled')]})+'</script>'
+        items=list(screenings('UGC de Brouckère',page,day))
+        self.assertEqual(len(items),1)
+        self.assertEqual(items[0]['time'],'19:15')
+        self.assertEqual(list(screenings('Kinepolis Bruxelles',page,day)),[])
+        data={'events':[]}
+        merge(data,items+items+[dict(items[0],title='Autre spectacle')],day)
+        self.assertEqual(len(data['events']),2)
+        self.assertEqual(len(data['events'][0]['sessions']),1)

@@ -23,3 +23,15 @@ class Fares(unittest.TestCase):
         fill(b,101,{},f,a)
         self.assertEqual(f.call_count,10)
         self.assertTrue(all(e['sessions'][0]['price']==14.5 for e in b['events']))
+
+class PriceSources(unittest.TestCase):
+    def test_detail(self):
+        page='<h1>Concert</h1><p>Étudiant € 30.4</p><p>Article 27 € 1.25</p><p>Tickets € 38</p>'
+        self.assertEqual(offers(page,'Concert','2027-01-02',True),38)
+        self.assertIsNone(offers(page,'Autre','2027-01-02',True))
+        self.assertIsNone(offers(page,'Concert','2027-01-02'))
+    def test_plein_tarif(self):
+        self.assertEqual(admission('15€ plein tarif 10€ membres, étudiants'),15)
+        self.assertEqual(admission('Prix : 19,00 € / 15,50 € tarif réduit'),19)
+        self.assertIsNone(admission('Entrée gratuite pour les enfants'))
+        self.assertEqual(admission('Entrée libre.'),0)
