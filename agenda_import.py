@@ -140,6 +140,8 @@ def main():
     today=dt.datetime.now(ZoneInfo('Europe/Brussels')).date()
     limit=horizon(today)
     token=authenticate(); print('OAuth OK')
+    from fare_sources import translated_offer,apply_translations
+    translations={}
     page=1; seen=set(); out={}; total=None
     while True:
         response=request(BASE+'/events?page='+str(page),token=token)['response']
@@ -151,13 +153,20 @@ def main():
         for x in records(rows):
             if x.get('id') is None: continue
             seen.add(x['id'])
-            for e in normalize(x,today,limit): out[e['id'],e['end']]=e
+            normalized=normalize(x,today,limit)
+            for e in normalized:out[e['id'],e['end']]=e
+            if normalized and normalized[0].get('agenda'):
+                link_id=normalized[0]['agenda']
+                evidence=translated_offer(mapping(x.get('translations')),plain)
+                if link_id in translations and translations[link_id]!=evidence:evidence=None
+                translations[link_id]=evidence
         if page>=int(response['pageCount']): break
         if page>=1000: raise RuntimeError('Pagination safety limit')
         page+=1; time.sleep(.3)
     if not out: raise RuntimeError('Empty normalized collection; keeping previous snapshot')
     print(f'Pages={page} unique API events={len(seen)} normalized={len(out)}')
     data=pack(out.values(),today,dt.datetime.now(dt.timezone.utc).isoformat())
+    apply_translations(data,translations)
     from independent import enrich
     import os
     enrich(data,today,root=ROOT,live=os.environ.get("GITHUB_REF")=="refs/heads/main")

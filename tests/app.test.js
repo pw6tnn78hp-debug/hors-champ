@@ -334,3 +334,21 @@ test('conversational expressions preserve other filters',()=>{
   assert.deepEqual(v52.parseSearch(phrase,date),v52.parseSearch(query,date));
  }
 });
+test('price display distinguishes published ranges, lower bounds and explicit free entry',()=>{
+ const {fareLabel}=v52;
+ assert.equal(fareLabel({price:null}),'Tarif à vérifier');
+ assert.equal(fareLabel({price:0}),'Gratuit');
+ assert.equal(fareLabel({price:18}),'18 €');
+ assert.equal(fareLabel({fareMin:10}),'Dès 10 €');
+ assert.equal(fareLabel({fareMin:12,fareMax:24}),'12 € à 24 €');
+});
+test('only a published upper bound guarantees budget',()=>{
+ const {matchesBudget:fits}=v52, f={max:15},s={fareMin:12,fareMax:24};
+ assert.equal(fits(s,f,false),false);
+ assert.equal(fits(s,f,true),true);
+ assert.equal(fits(s,{max:10},true),false);
+ assert.equal(fits(s,{max:24},false),true);
+ assert.equal(fits(s,{max:24,strict:true},false),false);
+ assert.equal(fits({fareMin:8},f,false),false);
+ assert.equal(fits({fareMin:8},{onlyFree:true,max:null},true),false);
+});

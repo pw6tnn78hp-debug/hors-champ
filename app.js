@@ -21,7 +21,7 @@ const safeURL = value => {
 // midnight placeholders. Keep source records intact, but never offer an
 // unverified appointment when a long run has no gaps or distinct booking data.
 function displaySlots(slots) {
-  if(slots.length<7 || slots.some(s=>s.version||s.variants?.length||s.end!==s.start || s.price!==slots[0].price ||
+  if(slots.length<7 || slots.some(s=>s.version||s.variants?.length||s.end!==s.start || s.price!==slots[0].price || s.fareMin!==slots[0].fareMin || s.fareMax!==slots[0].fareMax ||
       s.soldout!==slots[0].soldout || s.url!==slots[0].url || s.tickets!==slots[0].tickets || s.page!==slots[0].page)) return slots;
   const days=new Set(slots.map(s=>s.start));
   const first=slots[0], end=slots[slots.length-1].end;
@@ -97,6 +97,7 @@ function prepare(e) {
   const text = norm([e.title,e.venue,e.city,e.description,e.performers,...tags,...e.categories].join(' '));
   const sessions = (e.sessions || [e]).map(s=>({
     start:s.start, end:s.end || s.start, time:s.time || '',
+    fareMin:s.fareMin, fareMax:s.fareMax,
     price: Object.hasOwn(s,'price') ? s.price : e.price,
     soldout:s.soldout ?? e.soldout, url:s.url ?? e.url,
     version:s.version||'',audio:s.audio,subtitles:s.subtitles,variants:s.variants,listing:s.listing||'',fareText:s.fareText,fareSource:s.fareSource,page:s.page ?? e.page, agenda:s.agenda ?? e.agenda, finish:s.finish ?? e.finish,
@@ -310,11 +311,21 @@ function matchesTime(s,f){
   return (!f.evening||n>=1080)&&(!f.part||(f.part==='matin'?n<720:n>=720&&n<1080))
     && (f.min==null||n>=f.min&&n<f.maxTime);
 }
+function fareLabel(s){
+  const money=n=>n.toLocaleString('fr-BE',{maximumFractionDigits:2})+' €';
+  if(s.price===0)return 'Gratuit';
+  if(Number.isFinite(s.price))return money(s.price);
+  if(!(s.fareMin>0))return 'Tarif à vérifier';
+  if(s.fareMax>s.fareMin)return money(s.fareMin)+' à '+money(s.fareMax);
+  return 'Dès '+money(s.fareMin);
+}
 function matchesBudget(s,filters,allowUnknown){
   if(filters.onlyFree && s.price!==0)return false;
   if(filters.max===null)return true;
-  if(s.price==null)return !!allowUnknown;
-  return filters.strict?s.price<filters.max:s.price<=filters.max;
+  const fits=n=>filters.strict?n<filters.max:n<=filters.max;
+  if(s.price!=null)return fits(s.price);
+  if(s.fareMin!=null&&!fits(s.fareMin))return false;
+  return (s.fareMax!=null && fits(s.fareMax)) || !!allowUnknown;
 }
 
 function paragraphs(value){
@@ -372,7 +383,7 @@ function select(index,state,{cat,period,query,free,date,now='',parsed,allowUnkno
     if(personal) rank(row,weights,day);
     if(fit)row.reason=filters.moods.filter(id=>moodScore(e,[id])).map(i=>moods[i][0]).join(" · ");
     row.proximity=filters.city && e.cityKey!==norm(filters.city)?1:0;
-    row.unpriced=filters.max!==null && s.price==null?1:0;
+    row.unpriced=filters.max!==null && !matchesBudget(s,filters,false)?1:0;
     list.push(row);
   }
   list.sort((a,b)=>a.unpriced-b.unpriced || b.fit-a.fit || a.proximity-b.proximity || (personal && (Number(!!a.s.soldout)-Number(!!b.s.soldout)||b.score-a.score)) ||
@@ -707,7 +718,7 @@ function artistCandidates(value){
   return [...new Set(String(value||'').split(/[|;,\n]/).map(s=>s.replace(/^.{1,28}:\s*/,'').trim())
     .filter(s=>s.length>1&&s.length<42&&s.split(/\s+/).length<=5&&!/[<>@!?]/.test(s)))].slice(0,5);
 }
-if(typeof module!=='undefined') module.exports={artistHits,artistCandidates,overlap,languages,matchesLanguage,moodScore,accountClient,profileKey,localRewrite,pollDate,facetMatch,toolbarState,usablePhoto,remember,readProfile,remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
+if(typeof module!=='undefined') module.exports={fareLabel,matchesBudget,artistHits,artistCandidates,overlap,languages,matchesLanguage,moodScore,accountClient,profileKey,localRewrite,pollDate,facetMatch,toolbarState,usablePhoto,remember,readProfile,remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
 if(typeof document!=='undefined') startApp();
 
 function toolbarState(prev,y){
@@ -788,7 +799,7 @@ function startApp() {
   const fmt=(options)=>new Intl.DateTimeFormat('fr-BE',{...options,timeZone:'Europe/Brussels'});
   const weekday=fmt({weekday:'short'}), long=fmt({day:'numeric',month:'long',year:'numeric'});
   const dd=d=>d.slice(8)+'/'+d.slice(5,7);
-  const price=s=>s.price===0?'Gratuit':s.price==null?'Tarif à vérifier':Number(s.price).toLocaleString('fr-BE')+' €';
+  const price=fareLabel;
   const time=s=>s.time==='00:00'?'Horaire à vérifier':s.time;
   const label=s=>[dd(s.start)+(s.end>s.start?' au '+dd(s.end):''),time(s),s.version,s.soldout?'Complet':'',price(s)].filter(Boolean).join(' · ');
   const heart=on=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 21S2 14 2 7.8C2 2 9 1 12 6c3-5 10-4 10 1.8C22 14 12 21 12 21Z"/></svg>';
@@ -822,7 +833,7 @@ function startApp() {
     const range=s.start!==s.end;
     const desc=e.description && norm(e.description)!==norm(e.title)?e.description:'';
     const img=document.body.classList.contains('compact')?'':picture(e);
-    const meta=[focusMode==='ending'?'Dernière date · '+dd(lastChance(e,date)):'',e.venue,e.city,s.soldout?'Complet':'',slots.length>1?slots.length+' séances':price(s)].filter(Boolean);
+    const meta=[focusMode==='ending'?'Dernière date · '+dd(lastChance(e,date)):'',e.venue,e.city,s.soldout?'Complet':'',slots.length>1?slots.length+' séances':'',slots.length===1||slots.every(x=>price(x)===price(s))?price(s):'Tarifs selon la séance'].filter(Boolean);
     return '<article data-i="'+i+'" >'+
       '<div class="date"><span class="day">'+(range?'Jusqu’au':weekday.format(noon(s.start)))+'</span>'+
       '<span class="num">'+dd(range?s.end:s.start)+'</span><span class="time">'+esc(range?'':time(s))+'</span></div>'+
@@ -1009,7 +1020,7 @@ function startApp() {
       const count=total-known;
       if(count){
         const b=document.createElement('button');
-        b.textContent=(allowUnknown?'Masquer':'Inclure')+' les tarifs inconnus ('+count+')';
+        b.textContent=(allowUnknown?'Masquer':'Inclure')+' les tarifs incertains ou inconnus ('+count+')';
         b.onclick=()=>{allowUnknown=!allowUnknown;render()};
         note.append(b);
       }
@@ -1501,6 +1512,7 @@ function startApp() {
       box.querySelector('[data-op=send]').hidden=!urls.length;
       file=precise&&inAgenda?fileShare(e,s):null;
       ticket.innerHTML='<div class="when">'+esc(when)+'</div>'+
+        (s.fareMin?'<p class="hint">'+(s.fareMax?'Selon la catégorie ou les conditions d’accès.':'Prix minimum publié, selon les disponibilités.')+'</p>':'')+
         (e.rates?'<p class="hint">'+esc(Object.entries(e.rates).map(([k,v])=>k+' '+price({price:v})).join(' · '))+' · à confirmer</p>':'')+
         (safeURL(s.listing)?'<p class="hint">Sélection de séances · <a target="_blank" rel="noopener noreferrer" href="'+esc(safeURL(s.listing))+'">Horaires Cinébel ↗</a></p>':'')+
         (s.fareSource||s.fareText?'<p class="hint">'+(s.fareText?'Tarif lu dans la description':'Tarif relevé sur '+esc(new URL(s.fareSource.url).hostname))+' · à confirmer</p>':'')+
