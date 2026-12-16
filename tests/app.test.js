@@ -233,9 +233,9 @@ test('barre de navigation : remontée cumulative et petits mouvements',()=>{
     assert.equal(bar.away,hidden);
   }
 });
-test('geste court et rapide uniquement depuis la poignée',()=>{
+test('geste ample et vertical depuis la poignée',()=>{
   const origin={x:120,y:150,handle:true};
-  assert.ok(swipeDismiss(origin,124,201,125));
+  assert.ok(!swipeDismiss(origin,124,201,125));
   assert.equal(swipeDismiss(origin,124,201,320),false);
   assert.equal(swipeDismiss(origin,220,201,125),false);
   assert.equal(swipeDismiss({...origin,handle:false},124,300,120),false);
@@ -283,8 +283,16 @@ test('compte distant simulé, refus du conflit et de l’écriture après fermet
   api.close();await assert.rejects(api.save({}));
   assert.equal(calls.length,4);
 });
-test('fermeture plus souple sans gêner la lecture',()=>{
+test('un petit geste ne ferme pas la fiche',()=>{
   const s={x:100,y:300,handle:true};
-  assert.ok(swipeDismiss(s,126,262,170));
+  assert.ok(!swipeDismiss(s,126,262,170));
+  assert.ok(swipeDismiss(s,126,210,170));
+  assert.ok(swipeDismiss(s,120,190,420));
   assert.ok(!swipeDismiss({...s,handle:false},100,170,100));
+});
+
+test('séance UGC datée et version linguistique conservée',()=>{
+  const film=prepare({...e,venue:'UGC de Brouckère',categories:['Cinéma'],sessions:[{start:'2026-12-18',time:'20:15',version:'VO ST FR/NL'}]});
+  const result=select(new Map([[film.id,film]]),state,{cat:'Tous',period:'all',query:'film vendredi soir UGC',date});
+  assert.equal(result[0].s.version,'VO ST FR/NL');
 });

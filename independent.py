@@ -191,7 +191,7 @@ def merge(data,items,today):
             e=dict(id='hc-'+uid,title=title,venue=v,city=SITES[v][2],categories=[cat],tags=r.get('tags',[]),
                    address=r.get('address',''),description=r.get('note',''),sessions=[],price=None,page=url,url=url)
             data['events'].append(e);pool.append(e);stats['added']+=1
-        e['direct']=v
+        if not r.get('listing'):e['direct']=v
         if r.get('note'):e['directNote']=r['note']
         slots=[s for s in e['sessions'] if s['start']<=end and s.get('end',s['start'])>=start]
         if start==end and hour:slots=[s for s in slots if s.get('time','') in ('','00:00',hour)]
@@ -200,12 +200,23 @@ def merge(data,items,today):
             if start!=end:slot['end']=end
             e['sessions'].append(slot);slots=[slot];stats['sessions']+=1
         for s in slots:
+            if r.get('listing') and start==s['start']==s.get('end',s['start']):
+                s.update(version=r['version'],listing=r['listing'])
             if url!=SITES[v][0] or not s.get('page',e.get('page')):s['page']=url
             if hour and s.get('end',s['start'])==start==s['start'] and not s.get('time'):s['time']=hour
             if 'price' in r and s.get('price',e.get('price')) is None:s['price']=r['price']
         e['sessions'].sort(key=lambda s:(s['start'],s.get('time','')))
     data.setdefault('sources',{})['direct']=stats
     return stats
+
+def selected_shows(root):
+    path=root/'cinema-week.json'
+    if not path.exists():return
+    for movie in json.loads(path.read_text()):
+        venue=movie['venue']
+        for day,hour,version in movie['sessions']:
+            yield dict(venue=venue,title=movie['title'],page=MULTIPLEX[venue][0],
+                       start=day,time=hour,version=version,listing=movie['source'])
 
 def enrich(data,today,live=False,root=ROOT):
     source=root/'direct.json'
@@ -225,6 +236,7 @@ def enrich(data,today,live=False,root=ROOT):
                 status[venue]=len(rows)
                 items.extend(rows)
             except Exception as ex:status[venue]=type(ex).__name__
+    items.extend(selected_shows(root))
     stats=merge(data,items,today)
     stats['calendars']=status
     return data

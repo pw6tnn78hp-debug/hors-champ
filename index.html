@@ -339,9 +339,16 @@ figure img{background:none}
 #accountStatus,#pollList small{overflow-wrap:anywhere}
 #pollList small{flex:0 0 43%}
 @media(prefers-reduced-motion:no-preference){
-  dialog[open]{animation:arrive .28s cubic-bezier(.2,.72,.28,1)}
-  @keyframes arrive{0%{translate:0 26px;opacity:.5}76%{translate:0 -2px}100%{translate:0 0;opacity:1}}
+  #modal[open]{animation:sheetIn .37s linear;transform-origin:center}
+  @keyframes sheetIn{
+    0%{transform:translate3d(0,44px,0) scale(.988);opacity:.45;animation-timing-function:cubic-bezier(.18,.65,.27,1)}
+    62%{transform:translate3d(0,-6px,0) scale(1.002);opacity:1;animation-timing-function:ease-in-out}
+    84%{transform:translate3d(0,1.5px,0);animation-timing-function:ease-out}
+    100%{transform:translate3d(0,0,0)}
+  }
 }
+#account{display:flex;width:100%;justify-content:space-between;padding:10px 0;margin:10px 0 24px;border-bottom:1px solid var(--line);font-size:1.04rem}
+#account span+span{font-size:1.4rem}
 </style>
 </head>
 <body>
@@ -370,7 +377,7 @@ figure img{background:none}
       <label class="check"><input type="checkbox" id="free"><span>Gratuit</span></label>
     </div>
   </div>
-  <div id="explore" aria-label="Explorer"><button data-focus="tonight">Ce soir</button><button data-focus="ending">Dernière chance</button><button data-focus="follow">Mes lieux</button><button data-focus="direct">Sources directes</button><button id="near" hidden>Autour de moi</button><button id="account">Mon profil</button><button id="poll">À plusieurs</button><button id="localAI" hidden>Reformuler sur cet appareil</button></div>
+  <div id="explore" aria-label="Explorer"><button data-focus="tonight">Ce soir</button><button data-focus="ending">Dernière chance</button><button data-focus="follow">Mes lieux</button><button data-focus="direct">Sources directes</button><button id="near" hidden>Autour de moi</button><button id="poll">À plusieurs</button><button id="localAI" hidden>Reformuler sur cet appareil</button></div>
   <div id="modeNote" class="hint"></div>
   <div id="suggestion" hidden><button type="button" id="example">Expo d’art ce week-end, à moins de 15 € autour de Schaerbeek</button></div>
   <button id="intent" hidden></button><div id="criteria" role="status"></div>

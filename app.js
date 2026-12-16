@@ -99,7 +99,7 @@ function prepare(e) {
     start:s.start, end:s.end || s.start, time:s.time || '',
     price: Object.hasOwn(s,'price') ? s.price : e.price,
     soldout:s.soldout ?? e.soldout, url:s.url ?? e.url,
-    fareText:s.fareText,fareSource:s.fareSource,page:s.page ?? e.page, agenda:s.agenda ?? e.agenda, finish:s.finish ?? e.finish,
+    version:s.version||'',listing:s.listing||'',fareText:s.fareText,fareSource:s.fareSource,page:s.page ?? e.page, agenda:s.agenda ?? e.agenda, finish:s.finish ?? e.finish,
     tickets:s.tickets ?? e.tickets, homepage:s.homepage ?? e.homepage
   }));
   return {...e,themes:inferThemes(e,groups,tags),categories:groups,cityKey:norm(e.city),text,tags,sessions:displaySlots(sessions)};
@@ -620,7 +620,7 @@ function usablePhoto(url){
 }
 function swipeDismiss({x,y,handle},endX,endY,elapsed=Infinity){
   const dy=endY-y;
-  if(Math.abs(dy)<(elapsed<200?31:55) || Math.abs(dy)<Math.abs(endX-x)*1.18)return false;
+  if(Math.abs(dy)<(elapsed<220?76:90) || Math.abs(dy)<Math.abs(endX-x)*1.12)return false;
   return !!handle;
 }
 
@@ -687,7 +687,7 @@ function startApp() {
   const dd=d=>d.slice(8)+'/'+d.slice(5,7);
   const price=s=>s.price===0?'Gratuit':s.price==null?'Tarif à vérifier':Number(s.price).toLocaleString('fr-BE')+' €';
   const time=s=>s.time==='00:00'?'Horaire à vérifier':s.time;
-  const label=s=>[dd(s.start)+(s.end>s.start?' au '+dd(s.end):''),time(s),s.soldout?'Complet':'',price(s)].filter(Boolean).join(' · ');
+  const label=s=>[dd(s.start)+(s.end>s.start?' au '+dd(s.end):''),time(s),s.version,s.soldout?'Complet':'',price(s)].filter(Boolean).join(' · ');
   const heart=on=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 21S2 14 2 7.8C2 2 9 1 12 6c3-5 10-4 10 1.8C22 14 12 21 12 21Z"/></svg>';
   const active=yes=>' class="'+(yes?'active':'')+'" aria-pressed="'+yes+'"';
   const tabs=['Pour toi','Tous',...categories];
@@ -1152,8 +1152,12 @@ function startApp() {
     }
     const sign=current.includes('(-')?-1:1;
     const end=dismiss?'translateY('+sign*innerHeight+'px)':'translateY(0)';
-    motion=dialog.animate(dismiss?[{transform:current},{transform:end}]:[{transform:current},{transform:'translateY('+(-sign*3)+'px)',offset:.8},{transform:end}],
-      {duration:dismiss?180:250,easing:'cubic-bezier(.22,.7,.25,1)',fill:'forwards'});
+    const excursion=Math.min(6,Math.abs(parseFloat(current.slice(11)))*.12);
+    const frames=dismiss?[{transform:current},{transform:end}]:[
+      {transform:current,easing:'cubic-bezier(.15,.55,.35,1)'},
+      {transform:'translateY('+(-sign*excursion)+'px)',offset:.68,easing:'ease-in-out'},
+      {transform:end}];
+    motion=dialog.animate(frames,{duration:dismiss?210:305,easing:dismiss?'ease-in':'linear',fill:'forwards'});
     motion.onfinish=()=>{
       motion.cancel();motion=null;
       if(dismiss&&dialog.open)dialog.close();
@@ -1167,18 +1171,22 @@ function startApp() {
     if(motion||ev.target.closest('button,a,input,select,textarea,summary,label'))return;
     if(!ev.target.closest('.head')&&!ev.target.closest('#modalbody>h2:first-of-type,#modalbody>.kind'))return;
     const t=ev.touches[0];
+    for(const animation of dialog.getAnimations?.()||[])if(animation.animationName==='sheetIn')animation.cancel();
     swipe={x:t.clientX,y:t.clientY,handle:true,start:ev.timeStamp};
   },{passive:true});
   dialog.addEventListener('touchmove',ev=>{
     if(!swipe||reduced.matches)return;
     const t=ev.touches[0],dy=t.clientY-swipe.y;
-    if(Math.abs(dy)<Math.abs(t.clientX-swipe.x))return;
+    if(!dialog.style.transform&&Math.abs(dy)<Math.abs(t.clientX-swipe.x))return;
     dialog.style.transform='translateY('+dy+'px)';
   },{passive:true});
   dialog.addEventListener('touchcancel',()=>{if(swipe)settle()},{passive:true});
   dialog.addEventListener('touchend',ev=>{
     const t=ev.changedTouches[0];
-    if(swipe)settle(t&&swipeDismiss(swipe,t.clientX,t.clientY,ev.timeStamp-swipe.start));
+    if(!swipe)return;
+    const dismiss=t&&swipeDismiss(swipe,t.clientX,t.clientY,ev.timeStamp-swipe.start);
+    if(dismiss&&!reduced.matches)dialog.style.transform='translateY('+(t.clientY-swipe.y)+'px)';
+    settle(dismiss);
   },{passive:true});
 
   function show(html,kind=''){
@@ -1309,13 +1317,14 @@ function startApp() {
     function update(message=''){
       const multi=slots.length>1;
       const dateText=long.format(noon(s.start))+(s.end!==s.start?' au '+long.format(noon(s.end)):'');
-      const when=[dateText,s.uncertain?'Période indicative':time(s)||'Horaire à vérifier',s.finish&&!s.uncertain?'fin '+s.finish:'',price(s),s.soldout?'Complet':''].filter(Boolean).join(' · ');
+      const when=[dateText,s.uncertain?'Période indicative':time(s)||'Horaire à vérifier',s.version,s.finish&&!s.uncertain?'fin '+s.finish:'',price(s),s.soldout?'Complet':''].filter(Boolean).join(' · ');
       const inAgenda=planned(e,s);
       const precise=!s.uncertain && s.start===s.end;
       const urls=external(s);
       box.querySelector('[data-op=send]').hidden=!urls.length;
       file=precise&&inAgenda?fileShare(e,s):null;
       ticket.innerHTML='<div class="when">'+esc(when)+'</div>'+
+        (safeURL(s.listing)?'<p class="hint">Sélection de séances · <a target="_blank" rel="noopener noreferrer" href="'+esc(safeURL(s.listing))+'">Horaires Cinébel ↗</a></p>':'')+
         (s.fareSource||s.fareText?'<p class="hint">'+(s.fareText?'Tarif lu dans la description':'Tarif relevé sur '+esc(new URL(s.fareSource.url).hostname))+' · à confirmer</p>':'')+
         (multi?'<button class="subtle" data-op="choose">Choisir une séance ('+slots.length+')</button>':'')+
         '<div class="web">'+urls.map(({label,href})=>'<div class="destination"><a href="'+esc(href)+'" rel="noreferrer" target="_self">'+esc(label==='Site'?new URL(href).hostname.replace(/^www[.]/,''):label)+'</a><button data-op="copy" aria-label="Copier le lien · '+label+'">'+copyIcon+'</button></div>').join('')+'</div>'+
@@ -1421,7 +1430,7 @@ function startApp() {
       default:detail(row);break;
     }
   };
-  $('#account').onclick=()=>{
+  document.addEventListener('hc-profile',()=>{
     const directory='hc-local-people';
     let people;
     try{
@@ -1430,13 +1439,14 @@ function startApp() {
     }catch{notify('Profils indisponibles. Tes données restent intactes.');return}
     const current=activeId(), client=accountClient(accountService);
     const all=[{id:'',name:'Profil initial'},...people];
-    show('<h2>Mon profil</h2><p>Sur cet appareil · '+esc(all.find(p=>p.id===current)?.name||'Profil initial')+'</p>'+
+    show('<button id="backSettings" class="subtle">‹ Réglages</button><h2>Mon profil</h2><p>Sur cet appareil · '+esc(all.find(p=>p.id===current)?.name||'Profil initial')+'</p>'+
       '<p class="hint">Les profils locaux séparent les goûts, les réglages et l’agenda. Toute personne utilisant cet appareil peut les ouvrir. Le profil initial reste celui par défaut dans un nouvel onglet.</p>'+
       '<div class="options">'+all.map(p=>'<button data-profile="'+esc(p.id)+'" aria-pressed="'+(current===p.id)+'">'+esc(p.name)+'</button>').join('')+'</div>'+
       '<form id="newPerson"><label>Nouveau profil local<input required maxlength="32" autocomplete="off"></label><button>Créer et ouvrir</button></form>'+
       '<h3>Compte par e-mail</h3>'+(client?'<form id="auth"><label>Adresse e-mail<input type="email" autocomplete="email" required></label><button>Recevoir un code de connexion ou d’inscription</button></form>':
       '<p class="hint">La connexion entre appareils n’est pas encore activée. Tu peux exporter ton profil en bas de page.</p>')+
       '<p role="status" id="accountStatus"></p>','account');
+    $('#backSettings').onclick=()=>{box.onclick=null;$('#appearance').click()};
     const status=$('#accountStatus');
     function switchTo(id){
       try{sessionStorage.setItem('hc-active',id);location.reload()}
@@ -1500,7 +1510,7 @@ function startApp() {
       }catch{status.textContent='Connexion impossible. Vérifie le code ou réessaie plus tard.'}
       finally{submit.disabled=false}
     };
-  };
+  });
   $('#settings').onclick=()=>{
     const choices=[...categories,'Artisanat','Architecture','Design','Théâtre','Jazz','Photo','Documentaire','Ciné-club','Techno','Danse','Littérature','Classique','Céramique'];
     const extra=Object.keys(state.weights).filter(t=>!choices.some(c=>tag(c)===t));

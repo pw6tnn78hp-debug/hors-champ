@@ -30,7 +30,8 @@
   }
   function open(){
     dialog.dataset.kind='settings';
-    box.innerHTML='<h2>Apparence</h2><p class="hint">Aperçu en direct</p><div class="sample"><span class="kind">Concerts · Bruxelles</span><h2>Une soirée à Flagey</h2><span class="sampleInfo">Vendredi · 20 h</span><div class="sampleTags">#jazz &nbsp; #concerts</div></div>';
+    box.innerHTML='<h2>Réglages</h2><button id="account"><span>Mon profil</span><span aria-hidden="true">›</span></button><h3>Apparence</h3><p class="hint">Aperçu en direct</p><div class="sample"><span class="kind">Concerts · Bruxelles</span><h2>Une soirée à Flagey</h2><span class="sampleInfo">Vendredi · 20 h</span><div class="sampleTags">#jazz &nbsp; #concerts</div></div>';
+    box.querySelector('#account').onclick=()=>document.dispatchEvent(new Event('hc-profile'));
     function group(name,field,items,typography=false){
       const section=document.createElement('section');
       const heading=document.createElement('h3');
