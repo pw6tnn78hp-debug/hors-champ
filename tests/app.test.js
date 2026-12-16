@@ -233,9 +233,9 @@ test('barre de navigation : remontée cumulative et petits mouvements',()=>{
     assert.equal(bar.away,hidden);
   }
 });
-test('geste court et rapide uniquement depuis la poignée',()=>{
+test('geste ample et vertical depuis la poignée',()=>{
   const origin={x:120,y:150,handle:true};
-  assert.ok(swipeDismiss(origin,124,201,125));
+  assert.ok(!swipeDismiss(origin,124,201,125));
   assert.equal(swipeDismiss(origin,124,201,320),false);
   assert.equal(swipeDismiss(origin,220,201,125),false);
   assert.equal(swipeDismiss({...origin,handle:false},124,300,120),false);
@@ -246,4 +246,118 @@ test('ne pas réserver une image pour une URL absente ou générique',()=>{
     assert.equal(usablePhoto(url),false);
   }
   assert.ok(usablePhoto('https://example.be/expo-2026.jpg'));
+});
+
+const {facetMatch,localRewrite,pollDate,profileKey,accountClient}=require('../app.js');
+test('lieux et genres tolèrent espaces, variantes et ordre des mots',()=>{
+  for(const name of ['UGC ','u.g.c.','brouckere ugc','U G C'])assert.ok(facetMatch('UGC de Brouckère',name));
+  assert.ok(facetMatch('Science-fiction','sci fi','sf'));
+  assert.ok(!facetMatch('UGC Toison d’Or','Kinepolis'));
+  assert.deepEqual(parseSearch('à l’UGC ',date).words,['ugc']);
+});
+test('reformulation sur appareil sans perdre le lieu, le prix ou la date',()=>{
+  assert.equal(localRewrite('se faire une toile vendredi soir'),'film vendredi soir');
+  const f=parseSearch(localRewrite('Je voudrais me faire une toile vendredi soir à l’UGC pour moins de 15 euros'),date);
+  assert.deepEqual([f.cats,f.words,f.strict,f.max,f.from,f.evening],[['Cinéma'],['ugc'],true,15,'2026-12-18',true]);
+  assert.equal(localRewrite('pas envie de se faire une toile'),'');
+  assert.equal(localRewrite('écouter de la musique live samedi'),'concert samedi');
+});
+test('date du sondage pour séance et exposition en cours',()=>{
+  assert.equal(pollDate({sessions:[{start:'2027-04-20',end:'2027-04-20',time:'19:15'}]},date),'20/04 · 19:15');
+  assert.equal(pollDate({sessions:[{start:date,end:'2027-01-15'}]},date),'Jusqu’au 15/01');
+});
+test('ancien profil préservé et nouveaux profils distincts',()=>{
+  assert.equal(profileKey(''),'hc-v2-profile');
+  assert.notEqual(profileKey('a'.repeat(36)),profileKey('b'.repeat(36)));
+  assert.equal(accountClient(null),null);
+});
+test('compte distant simulé, refus du conflit et de l’écriture après fermeture',async()=>{
+  const calls=[],reply=[{}, {access_token:'token',user:{id:'xyz'}},[{revision:2,payload:{saved:[]}}],[]];
+  const api=accountClient({url:'https://demo.supabase.co',key:'sb_publishable_test'},async(url,params)=>{
+    calls.push({url,params});return {ok:true,json:async()=>reply.shift()};
+  });
+  await api.request('test@example.invalid');
+  assert.deepEqual(await api.verify('test@example.invalid','000000'),{saved:[]});
+  await assert.rejects(api.save({saved:[]}),/conflict/);
+  assert.match(calls[3].url,/owner=eq.xyz&revision=eq.2/);
+  api.close();await assert.rejects(api.save({}));
+  assert.equal(calls.length,4);
+});
+test('un petit geste ne ferme pas la fiche',()=>{
+  const s={x:100,y:300,handle:true};
+  assert.ok(!swipeDismiss(s,126,262,170));
+  assert.ok(swipeDismiss(s,126,210,170));
+  assert.ok(swipeDismiss(s,120,190,420));
+  assert.ok(!swipeDismiss({...s,handle:false},100,170,100));
+});
+
+test('séance UGC datée et version linguistique conservée',()=>{
+  const film=prepare({...e,venue:'UGC de Brouckère',categories:['Cinéma'],sessions:[{start:'2026-12-18',time:'20:15',version:'VO ST FR/NL'}]});
+  const result=select(new Map([[film.id,film]]),state,{cat:'Tous',period:'all',query:'film vendredi soir UGC',date});
+  assert.equal(result[0].s.version,'VO ST FR/NL');
+});
+const v52=require('../app.js');
+test('overnight and estimated conflict',()=>{
+ const a={start:date,time:'23:30',finish:'01:00'},next={start:'2026-12-16',time:'00:30'};
+ assert.equal(v52.overlap(a,next),'Chevauchement');
+ assert.match(v52.overlap({...a,finish:''},next),/possible/);
+ assert.equal(v52.overlap(a,{...next,time:'01:00'}),'');
+});
+test('artist whole name and accents',()=>{
+ assert.equal(v52.artistHits(index,'Chloe',date).length,2);
+ assert.equal(v52.artistHits(index,'Chlo',date).length,0);
+});
+test('same screening version required',()=>{
+ const s={variants:[{version:'VF'},{version:'VOSTFR'}]};
+ assert.ok(v52.matchesLanguage(s,['VO','ST FR']));
+ assert.ok(!v52.matchesLanguage(s,['FR','ST FR']));
+});
+test('mood classification',()=>{
+ const q=v52.parseSearch('envie de rire samedi',date);
+ assert.equal(v52.moodScore(prepare({...e,title:'Comédie'}),q.moods),1);
+ assert.equal(v52.moodScore(prepare(e),q.moods),0);
+});
+test('French intent while typing keeps results and offers completions',()=>{
+ for(const query of ['J’ai envie','j ai envie de',"j'ai envie d’",'je cherche une','j’ai envie de ri']){
+   assert.deepEqual(list({query}),list(),query);
+   assert.ok(v52.parseSearch(query,date).suggestions.includes('rire'));
+ }
+});
+test('intent keeps real terms, budget and dates',()=>{
+ assert.deepEqual(list({query:'je voudrais écouter du jazz'}),list({query:'jazz'}));
+ for (const [phrase,query] of [['j’ai envie de voir un film vendredi soir','film vendredi soir'],['j’ai envie de sortir ce soir','ce soir'],['je cherche une expo d’art à Ixelles à moins de 15 €','expo à Ixelles moins de 15 €'],['j’ai envie de faire la fête','faire la fête']]){
+  assert.deepEqual(v52.parseSearch(phrase,date),v52.parseSearch(query,date));
+ }
+});
+test('conversational expressions preserve other filters',()=>{
+ for(const [phrase,query] of [['« J’ai envie de me faire une toile vendredi soir »','film vendredi soir'],['j’ai envie de voir de l’art','expo'],['je voudrais écouter de la musique live','concert']]){
+  assert.deepEqual(v52.parseSearch(phrase,date),v52.parseSearch(query,date));
+ }
+});
+test('price display distinguishes published ranges, lower bounds and explicit free entry',()=>{
+ const {fareLabel}=v52;
+ assert.equal(fareLabel({price:null}),'Tarif à vérifier');
+ assert.equal(fareLabel({price:0}),'Gratuit');
+ assert.equal(fareLabel({price:18}),'18 €');
+ assert.equal(fareLabel({fareMin:10}),'Dès 10 €');
+ assert.equal(fareLabel({fareMin:12,fareMax:24}),'12 € à 24 €');
+});
+test('only a published upper bound guarantees budget',()=>{
+ const {matchesBudget:fits}=v52, f={max:15},s={fareMin:12,fareMax:24};
+ assert.equal(fits(s,f,false),false);
+ assert.equal(fits(s,f,true),true);
+ assert.equal(fits(s,{max:10},true),false);
+ assert.equal(fits(s,{max:24},false),true);
+ assert.equal(fits(s,{max:24,strict:true},false),false);
+ assert.equal(fits({fareMin:8},f,false),false);
+ assert.equal(fits({fareMin:8},{onlyFree:true,max:null},true),false);
+});
+test('upgrade leaves original favourites, likes and plans recoverable per device',()=>{
+ const key=v52.profileKey(''), raw=JSON.stringify({...state,saved:['a'],liked:['b'],plans:[{id:'a',start:date,time:'20:00'}]});
+ const map=new Map([[key,raw]]);
+ const store={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ v52.preserveProfile(store,key);
+ assert.equal(map.get(key),raw);
+ map.set(key,'{}');v52.preserveProfile(store,key);
+ assert.equal(map.get(key+'-before-v05'),raw);
 });

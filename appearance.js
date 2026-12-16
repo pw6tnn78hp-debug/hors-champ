@@ -1,6 +1,6 @@
 (()=>{
   'use strict';
-  const key='hc-v2-appearance';
+  const key=profileKey(activeId()).replace('hc-v2-profile','hc-v2-appearance');
   const fonts=['Helvetica, Arial, sans-serif','Georgia, serif','Times New Roman, serif','Courier New, monospace','system-ui, sans-serif'];
   const defaults={bg:'#E1E5EA',fg:'#252522',title:fonts[0],images:'yes',body:fonts[0],size:24,weight:400,space:22,mode:'light'};
   let theme={...defaults};
@@ -30,7 +30,8 @@
   }
   function open(){
     dialog.dataset.kind='settings';
-    box.innerHTML='<h2>Apparence</h2><p class="hint">Aperçu en direct</p><div class="sample"><span class="kind">Concerts · Bruxelles</span><h2>Une soirée à Flagey</h2><span class="sampleInfo">Vendredi · 20 h</span><div class="sampleTags">#jazz &nbsp; #concerts</div></div>';
+    box.innerHTML='<h2>Réglages</h2><button id="account"><span>Mon profil</span><span aria-hidden="true">›</span></button><h3>Apparence</h3><p class="hint">Aperçu en direct</p><div class="sample"><span class="kind">Concerts · Bruxelles</span><h2>Une soirée à Flagey</h2><span class="sampleInfo">Vendredi · 20 h</span><div class="sampleTags">#jazz &nbsp; #concerts</div></div>';
+    box.querySelector('#account').onclick=()=>document.dispatchEvent(new Event('hc-profile'));
     function group(name,field,items,typography=false){
       const section=document.createElement('section');
       const heading=document.createElement('h3');
@@ -74,6 +75,10 @@
     group('Police des titres','title',options,true);
     group('Texte courant','body',options,true);
     group('Graisse','weight',[[400,'Normal'],[700,'Gras']]);
+    const info=document.createElement('p');
+    info.id='syncInfo';info.className='hint';
+    info.textContent=document.body.dataset.catalogue||'Date de collecte indisponible';
+    box.append(info);
     const reset=document.createElement('button');reset.className='subtle';reset.textContent='Réinitialiser les paramètres';
     reset.onclick=()=>{theme={...defaults};save();open()};
     box.append(reset);

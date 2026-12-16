@@ -332,6 +332,27 @@ figure img{background:none}
 }
 @media(max-width:359px){#modal .typefaces button{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.toolbar{transition:none}}
+#modalbody>h2:first-of-type,#modalbody>.kind{touch-action:pan-x pinch-zoom}
+.programmes{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin:12px 0;font-size:.88rem}
+.programmes small{flex:1 0 100%;opacity:.78}
+.programmes a,#intent{text-decoration:underline;text-underline-offset:4px;min-height:36px;text-align:left}
+#accountStatus,#pollList small{overflow-wrap:anywhere}
+#pollList small{flex:0 0 43%}
+@media(prefers-reduced-motion:no-preference){
+  #modal[open]{animation:sheetIn .37s linear;transform-origin:center}
+  @keyframes sheetIn{
+    0%{transform:translate3d(0,44px,0) scale(.988);opacity:.45;animation-timing-function:cubic-bezier(.18,.65,.27,1)}
+    62%{transform:translate3d(0,-6px,0) scale(1.002);opacity:1;animation-timing-function:ease-in-out}
+    84%{transform:translate3d(0,1.5px,0);animation-timing-function:ease-out}
+    100%{transform:translate3d(0,0,0)}
+  }
+}
+#account{display:flex;width:100%;justify-content:space-between;padding:10px 0;margin:10px 0 24px;border-bottom:1px solid var(--line);font-size:1.04rem}
+#account span+span{font-size:1.4rem}
+#toTop{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));right:max(4vw,16px);width:46px;height:46px;border-radius:50%;background:var(--hc-fg);color:var(--hc-bg);z-index:5;box-shadow:0 3px 14px #0002}
+#alerts,.conflict{text-decoration:underline;text-underline-offset:4px}
+#facets:not([hidden]){flex-wrap:wrap}
+#modalbody .conflict{display:block;font-weight:600;opacity:1}
 </style>
 </head>
 <body>
@@ -348,7 +369,7 @@ figure img{background:none}
 </div>
 <header>
   <div class="titleline"><h1>HORS CHAMP.</h1><button id="edition" aria-label="Lire l’édition du lundi"></button></div>
-  <nav id="nav" aria-label="Disciplines"></nav><div id="facets" hidden></div>
+  <nav id="nav" aria-label="Disciplines"></nav><div id="facets" hidden></div><div id="cinemas" hidden></div>
 </header>
 <main>
   <div class="controls">
@@ -360,10 +381,10 @@ figure img{background:none}
       <label class="check"><input type="checkbox" id="free"><span>Gratuit</span></label>
     </div>
   </div>
-  <div id="explore" aria-label="Explorer"><button data-focus="tonight">Ce soir</button><button data-focus="ending">Dernière chance</button><button data-focus="follow">Mes lieux</button><button data-focus="direct">Sources directes</button><button id="near">Autour de moi</button><button id="poll">À plusieurs</button><button id="localAI" hidden>Reformuler sur cet appareil</button></div>
+  <button id="alerts" hidden></button><div id="explore" aria-label="Explorer"><button data-focus="tonight">Ce soir</button><button data-focus="ending">Dernière chance</button><button data-focus="follow">Mes lieux</button><button data-focus="direct">Sources directes</button><button id="near" hidden>Autour de moi</button><button id="poll">À plusieurs</button><button id="localAI" hidden>Reformuler sur cet appareil</button></div>
   <div id="modeNote" class="hint"></div>
   <div id="suggestion" hidden><button type="button" id="example">Expo d’art ce week-end, à moins de 15 € autour de Schaerbeek</button></div>
-  <div id="criteria" role="status"></div>
+  <button id="intent" hidden></button><div id="criteria" role="status"></div>
   <div class="meta"><span id="status" role="status">Chargement…</span><button id="clear" hidden>Effacer les filtres</button></div>
   <div id="events"></div>
   <button id="more" hidden>Voir la suite</button>
@@ -371,9 +392,9 @@ figure img{background:none}
 <footer>
   <div class="foot"><button id="add">Ajouter un événement</button><button id="backup">Exporter mes données</button><label class="file">Importer mes données<input id="restore" type="file" accept=".json,application/json"></label></div>
   <p id="source"></p>
-  <p>Les préférences restent sur cet appareil. Vérifie les tarifs et les horaires auprès des organisateurs.</p>
+  <p>V0.5 · Les préférences sont conservées sur cet appareil. Vérifie les tarifs et les horaires auprès des organisateurs.</p>
 </footer>
 <dialog id="modal" aria-label="Hors Champ"><div class="head"><button id="close" aria-label="Fermer"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round"><path d="M5 5l14 14m0-14L5 19"/></svg></button></div><div id="modalbody"></div></dialog>
-<div id="notice" role="status" hidden></div>
+<button id="toTop" hidden aria-label="Retour en haut"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 11l7-7 7 7M12 4v16"/></svg></button><div id="notice" role="status" hidden></div>
 <script src="app.js"></script><script src="appearance.js"></script>
 </body></html>

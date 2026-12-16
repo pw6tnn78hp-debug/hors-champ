@@ -1,0 +1,21 @@
+name: Showtimes Brussels check
+on:
+  push:
+    branches: [develop]
+    paths: ['.github/workflows/check-showtimes.yml', 'check_showtimes.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_showtimes.py
+      - run: python3 check_showtimes.py
+        env:
+          SHOWTIMES_API_TOKEN: ${{ secrets.SHOWTIMES_API_TOKEN }}

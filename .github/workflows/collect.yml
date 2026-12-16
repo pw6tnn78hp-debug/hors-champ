@@ -73,6 +73,10 @@ jobs:
             git commit -m 'Refresh cultural events'
             git push
           fi
+      - name: Enrich cinema sessions for Pages only
+        run: python3 publish_cinema.py
+        env:
+          SHOWTIMES_API_TOKEN: ${{ secrets.SHOWTIMES_API_TOKEN }}
       - uses: actions/configure-pages@v5
       - run: |
           mkdir -p _site

@@ -15,6 +15,49 @@ SITES={
  'CINEMATEK':('https://www.cinematek.be/en/programma/directors-chair','Cinéma','Bruxelles'),
  'Botanique':('https://botanique.be/fr/concerts','Concerts','Saint-Josse-Ten-Noode'),
  'Almine Rech':('https://www.alminerech.com','Art','Ixelles')}
+MULTIPLEX={
+ 'UGC de Brouckère':('https://www.ugc.be/cinema.html?id=2','Cinéma','Bruxelles'),
+ 'UGC Toison d’Or':('https://www.ugc.be/cinema.html?id=1','Cinéma','Ixelles'),
+ 'Kinepolis Bruxelles':('https://web.kinepolis.be/fr-FR/sites/Kinepolis-Brussel/KBRU','Cinéma','Bruxelles')}
+SITES.update(MULTIPLEX)
+
+def screenings(venue,html,today):
+    """Only dated public screenings explicitly assigned to this venue."""
+    from fares import Structured
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    page=Structured()
+    page.feed(html)
+    base=MULTIPLEX[venue][0]
+    seen=set()
+    while page.nodes:
+        item=page.nodes.pop()
+        if isinstance(item,list):
+            page.nodes.extend(item)
+            continue
+        if not isinstance(item,dict):continue
+        for k in ('@graph','subEvent','event','itemListElement','item','mainEntity'):
+            if k in item:page.nodes.append(item[k])
+        if item.get('@type') not in ('ScreeningEvent','MovieScreening'):continue
+        place=item.get('location')
+        if not isinstance(place,dict) or alias(str(place.get('name','')))!=alias(venue):continue
+        if 'Cancelled' in str(item.get('eventStatus')) or 'Postponed' in str(item.get('eventStatus')):continue
+        start=str(item.get('startDate',''))
+        if not re.match(r'^\d{4}-\d\d-\d\dT\d\d:\d\d',start):continue
+        try:dt=datetime.fromisoformat(start.replace('Z','+00:00'))
+        except ValueError:continue
+        if dt.tzinfo:dt=dt.astimezone(ZoneInfo('Europe/Brussels'))
+        if not today<=dt.date()<=today+timedelta(days=30):continue
+        movie=item.get('workPresented')
+        name=(movie.get('name') if isinstance(movie,dict) else None) or item.get('name')
+        if not isinstance(name,str) or not name.strip():continue
+        link=parse.urljoin(base,str(item.get('url') or ''))
+        if parse.urlsplit(link).netloc!=parse.urlsplit(base).netloc or not link.startswith('https://'):link=base
+        ident=(key(name),dt.date(),dt.strftime('%H:%M'))
+        if ident in seen:continue
+        seen.add(ident)
+        yield dict(title=clean(name),venue=venue,start=str(dt.date()),time=ident[2],page=link)
+
 AGENT='HorsChamp/0.4 (+https://pw6tnn78hp-debug.github.io/hors-champ/)'
 class LocalOnly(request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -26,13 +69,20 @@ def read(url):
         if len(raw)>2000000: raise ValueError('size')
         return raw.decode('utf8','replace')
 
-def fetch(url):
+from functools import lru_cache
+
+@lru_cache(maxsize=32)
+def policy(origin):
     robots=robotparser.RobotFileParser()
-    try: rules=read(parse.urljoin(url,'/robots.txt'))
+    try: rules=read(origin+'/robots.txt')
     except error.HTTPError as ex:
         if ex.code!=404: raise
         rules=''
     robots.parse(rules.splitlines())
+    return robots
+
+def fetch(url):
+    robots=policy('https://'+parse.urlsplit(url).netloc)
     if not robots.can_fetch(AGENT,url): raise ValueError('robots')
     delay=max(1,robots.crawl_delay(AGENT) or 0)
     if delay>15: raise ValueError('delay')
@@ -107,6 +157,7 @@ def calendar(venue,html,today):
 
 def alias(name):
     k=key(name)
+    k=k.replace('kinepolis brussels','kinepolis bruxelles').replace('ugc brouckere','ugc de brouckere').replace('ugc toison dor','ugc toison d or')
     return {'le botanique':'botanique','fuse brussels':'fuse','cinematheque royale de belgique':'cinematek',
             'galeries':'cinema galeries','cinema des galeries':'cinema galeries','galerie almine rech':'almine rech'}.get(k,k)
 
@@ -127,7 +178,7 @@ def merge(data,items,today):
         same=[e for e in pool if key(e['title']) in names and (overlaps(e) or cat=='Cinéma')]
         if not same:
             # One room programme per Fuse night. Never merge unrelated parallel concerts.
-            same=[e for e in pool if overlaps(e) and (url==e.get('page') and url!=SITES[v][0] or
+            same=[e for e in pool if overlaps(e) and (cat!='Cinéma' and url==e.get('page') and url!=SITES[v][0] or
                 v=='Xavier Hufkens' and len(key(e['title']))>6 and key(e['title']) in key(title))]
         if len(same)>1:
             stats['ambiguous']+=1;continue
@@ -147,7 +198,7 @@ def merge(data,items,today):
             e=dict(id='hc-'+uid,title=title,venue=v,city=SITES[v][2],categories=[cat],tags=r.get('tags',[]),
                    address=r.get('address',''),description=r.get('note',''),sessions=[],price=None,page=url,url=url)
             data['events'].append(e);pool.append(e);stats['added']+=1
-        e['direct']=v
+        if not r.get('listing'):e['direct']=v
         if r.get('note'):e['directNote']=r['note']
         slots=[s for s in e['sessions'] if s['start']<=end and s.get('end',s['start'])>=start]
         if start==end and hour:slots=[s for s in slots if s.get('time','') in ('','00:00',hour)]
@@ -156,12 +207,23 @@ def merge(data,items,today):
             if start!=end:slot['end']=end
             e['sessions'].append(slot);slots=[slot];stats['sessions']+=1
         for s in slots:
+            if r.get('listing') and start==s['start']==s.get('end',s['start']):
+                s.update(version=r['version'],listing=r['listing'])
             if url!=SITES[v][0] or not s.get('page',e.get('page')):s['page']=url
             if hour and s.get('end',s['start'])==start==s['start'] and not s.get('time'):s['time']=hour
             if 'price' in r and s.get('price',e.get('price')) is None:s['price']=r['price']
         e['sessions'].sort(key=lambda s:(s['start'],s.get('time','')))
     data.setdefault('sources',{})['direct']=stats
     return stats
+
+def selected_shows(root):
+    path=root/'cinema-week.json'
+    if not path.exists():return
+    for movie in json.loads(path.read_text()):
+        venue=movie['venue']
+        for day,hour,version in movie['sessions']:
+            yield dict(venue=venue,title=movie['title'],page=MULTIPLEX[venue][0],
+                       start=day,time=hour,version=version,listing=movie['source'])
 
 def enrich(data,today,live=False,root=ROOT):
     source=root/'direct.json'
@@ -175,6 +237,13 @@ def enrich(data,today,live=False,root=ROOT):
                 status[venue]=len(rows)
                 items.extend(rows)
             except Exception as ex:status[venue]=type(ex).__name__
+        for venue,(url,*_) in MULTIPLEX.items():
+            try:
+                rows=list(screenings(venue,fetch(url),today))[:300]
+                status[venue]=len(rows)
+                items.extend(rows)
+            except Exception as ex:status[venue]=type(ex).__name__
+    if not live:items.extend(selected_shows(root))
     stats=merge(data,items,today)
     stats['calendars']=status
     return data
