@@ -536,6 +536,10 @@ function remember(state,index){
   }
   return memories;
 }
+function preserveProfile(store,key){
+  const before=store.getItem(key), backup=key+'-before-v05';
+  if(before!==null&&store.getItem(backup)===null)store.setItem(backup,before);
+}
 function readProfile(store,key,validate){
   const raw=store.getItem(key);
   if(raw===null)return null;
@@ -718,7 +722,7 @@ function artistCandidates(value){
   return [...new Set(String(value||'').split(/[|;,\n]/).map(s=>s.replace(/^.{1,28}:\s*/,'').trim())
     .filter(s=>s.length>1&&s.length<42&&s.split(/\s+/).length<=5&&!/[<>@!?]/.test(s)))].slice(0,5);
 }
-if(typeof module!=='undefined') module.exports={fareLabel,matchesBudget,artistHits,artistCandidates,overlap,languages,matchesLanguage,moodScore,accountClient,profileKey,localRewrite,pollDate,facetMatch,toolbarState,usablePhoto,remember,readProfile,remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
+if(typeof module!=='undefined') module.exports={preserveProfile,fareLabel,matchesBudget,artistHits,artistCandidates,overlap,languages,matchesLanguage,moodScore,accountClient,profileKey,localRewrite,pollDate,facetMatch,toolbarState,usablePhoto,remember,readProfile,remainingTonight,lastChance,relative,point,issue,interpretLocal,decodePoll,weekly,prepare,select,monday,offset,profile,safeURL,tag,ics,stamp,external,planKey,parseSearch,paragraphs,swipeDismiss};
 if(typeof document!=='undefined') startApp();
 
 function toolbarState(prev,y){
@@ -768,7 +772,11 @@ function startApp() {
   let state=empty(),cat='Pour toi',period='all',limit=24,rows=[],ready=false,failed=false;
   let index=new Map(), imported=[], toastTimer, searchTimer, date=today();
   let locked=false;
-  try {state=readProfile(localStorage,storage,validate)||state}
+  try {
+    state=readProfile(localStorage,storage,validate)||state;
+    // Keep the first pre-upgrade profile locally, including unrecognised fields.
+    preserveProfile(localStorage,storage);
+  }
   catch {locked=true;notify('Profil illisible. Écriture suspendue. Exporte tes données avant de restaurer une copie.')}
   function notify(message, undo) {
     clearTimeout(toastTimer);
@@ -1088,6 +1096,7 @@ function startApp() {
       if(pins.every(a=>Math.hypot(x-a.x,y-a.y)>9))pins.push({x,y,i});
     }
     show('<h2>Autour de moi</h2><p>'+(origin?'Ta position approximative':'Départ · Grand-Place')+' · '+places.length+' lieux repérés</p>'+
+      '<p class="hint">'+places.reduce((n,p)=>n+p.items.length,0)+' sorties dans ce rayon · '+rows.filter(r=>point(r.e)).length+' sur '+rows.length+' localisables dans ta sélection</p>'+
       '<div class="choices"><button data-locate>Me situer</button><button data-radius="2" aria-pressed="'+(nearKm===2)+'">À pied · 2 km</button><button data-radius="6" aria-pressed="'+(nearKm===6)+'">À vélo · 6 km</button></div>'+
       '<p class="hint" role="status">'+esc(geoMessage)+'</p><div class="radar" aria-label="Plan indicatif, nord en haut"><span>N</span>'+
       pins.map(({x,y,i})=>'<button data-pin="'+i+'" style="left:'+x+'%;top:'+y+'%" aria-label="'+esc(places[i].venue)+'">'+(i+1)+'</button>').join('')+'</div>'+
@@ -1770,6 +1779,12 @@ function startApp() {
     through=data.through||'';imported=data.events.map(prepare);
     if(data.updated_at){
       const stamp=long.format(new Date(data.updated_at));
+      const feed=data.sources?.showtimes;
+      const sync='Catalogue du '+stamp+' à '+clock.format(new Date(data.updated_at))+' · '+imported.length.toLocaleString('fr-BE')+' événements'+
+        (feed?.error?' · Showtimes indisponible':feed?' · '+feed.added+' séances ajoutées par Showtimes'+(feed.partial?' (collecte partielle)':''):'');
+      document.body.dataset.catalogue=sync;
+      const counter=document.querySelector('#syncInfo');
+      if(counter)counter.textContent=sync;
       $('#source').innerHTML='Sources directes et <a href="https://www.visit.brussels/fr/visiteurs/agenda" target="_blank" rel="noopener noreferrer">agenda.brussels / visit.brussels</a> · Collecte du '+stamp+(validDay(data.through)?' · Jusqu’au '+long.format(noon(data.through)):'');
     }
     rebuild();

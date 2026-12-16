@@ -44,7 +44,7 @@ def variant(show,film):
     return dict(audio=langs,subtitles=subs,version=label,tickets=valid_url(show.get('booking_link') or ''),
                 soldout=show.get('sold_out') is True)
 
-def collect(get,today,limit=24):
+def collect(get,today,limit=22):
     calls=0
     def pages(resource,**query):
         nonlocal calls
@@ -99,13 +99,16 @@ def merge_shows(data,shows):
         if candidates:e=candidates[0]
         else:
             uid=hashlib.sha256(f"st:{cinema['id']}:{film['id']}".encode()).hexdigest()[:24]
-            e=dict(id='hc-'+uid,title=title,venue=room,city='Bruxelles',categories=['Cinéma'],tags=['cinema'],
+            e=dict(id='hc-'+uid,title=title,venue=room,city='Ixelles' if room=='UGC Toison d’Or' else 'Bruxelles',categories=['Cinéma'],tags=['cinema'],
                    sessions=[],description='',address=cinema.get('address',''),price=None,page=page,url=page)
             data['events'].append(e)
             index[names(title,room)]=[e]
         start=str(moment.date())
         hour=moment.strftime('%H:%M')
         slot=next((x for x in e['sessions'] if x['start']==start==x.get('end',start) and x.get('time')==hour),None)
+        if slot is None:
+            slot=next((x for x in e['sessions'] if x['start']==start==x.get('end',start) and not x.get('time')),None)
+            if slot is not None:slot['time']=hour
         if slot is None:
             slot=dict(start=start,time=hour,page=page,price=None)
             e['sessions'].append(slot)
@@ -115,7 +118,7 @@ def merge_shows(data,shows):
         if v not in options:options.append(v)
         slot['version']=' / '.join(dict.fromkeys(x['version'] for x in options if x['version']))
         slot['soldout']=all(x['soldout'] for x in options)
-        slot['tickets']=next((x['tickets'] for x in options if x['tickets'] and not x['soldout']),'')
+        slot['tickets']=next((x['tickets'] for x in options if x['tickets'] and not x['soldout']),slot.get('tickets') or e.get('tickets',''))
         slot['cinemaFeed']=True
         end=show.get('ends_at')
         if end:
@@ -133,6 +136,12 @@ def extend(data,today,token):
         shows,stats=collect(remote(token),today)
         copy=deepcopy(data)
         stats['added']=merge_shows(copy,shows)
+        stats['byVenue']={}
+        for event in copy['events']:
+            n=sum(bool(s.get('cinemaFeed')) for s in event['sessions'])
+            if n:
+                room=event['venue']
+                stats['byVenue'][room]=stats['byVenue'].get(room,0)+n
         data['events']=copy['events']
         data['sources']['showtimes']=stats
     except Exception as exc:

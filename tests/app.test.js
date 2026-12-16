@@ -352,3 +352,12 @@ test('only a published upper bound guarantees budget',()=>{
  assert.equal(fits({fareMin:8},f,false),false);
  assert.equal(fits({fareMin:8},{onlyFree:true,max:null},true),false);
 });
+test('upgrade leaves original favourites, likes and plans recoverable per device',()=>{
+ const key=v52.profileKey(''), raw=JSON.stringify({...state,saved:['a'],liked:['b'],plans:[{id:'a',start:date,time:'20:00'}]});
+ const map=new Map([[key,raw]]);
+ const store={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ v52.preserveProfile(store,key);
+ assert.equal(map.get(key),raw);
+ map.set(key,'{}');v52.preserveProfile(store,key);
+ assert.equal(map.get(key+'-before-v05'),raw);
+});

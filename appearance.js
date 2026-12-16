@@ -75,6 +75,10 @@
     group('Police des titres','title',options,true);
     group('Texte courant','body',options,true);
     group('Graisse','weight',[[400,'Normal'],[700,'Gras']]);
+    const info=document.createElement('p');
+    info.id='syncInfo';info.className='hint';
+    info.textContent=document.body.dataset.catalogue||'Date de collecte indisponible';
+    box.append(info);
     const reset=document.createElement('button');reset.className='subtle';reset.textContent='Réinitialiser les paramètres';
     reset.onclick=()=>{theme={...defaults};save();open()};
     box.append(reset);

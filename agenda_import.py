@@ -174,9 +174,6 @@ def main():
     from independent import SITES,fetch
     import json
     live=os.environ.get('GITHUB_REF')=='refs/heads/main'
-    if live and os.environ.get('GITHUB_EVENT_NAME')=='schedule':
-        from showtimes import extend
-        extend(data,today,os.environ.get('SHOWTIMES_API_TOKEN'))
     previous={}
     if live:
         try:previous=json.loads((ROOT/'events.json').read_text())
