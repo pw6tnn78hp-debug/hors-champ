@@ -45,6 +45,10 @@ def api_amount(item):
 
 def admission(text):
     text=' '.join(text.split())
+    text=re.sub(r'\bprix unique\s*[:=]?\s*('+AMOUNT+r'\s*€)(?=\s+pour le film et le goûter\b)',r'Plein tarif \1.',text,flags=re.I)
+    text=re.sub(r'\bentrée à (?=\d+(?:[.,]\d+)?\s*€ en espèces\b)','Entrée ',text,flags=re.I)
+    text=re.sub(r'\bun seul ticket\s*\(\s*(€\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*€)\s*\)',r'Ticket \1',text,flags=re.I)
+    text=re.sub(r'\b(?:standard ticket price|regular admission|normale toegangsprijs|standaardprijs)\b','Plein tarif',text,flags=re.I)
     found=set()
     if not re.search(r'€|\beuros?\b|\b(?:sauf|uniquement|réservé|moins de|condition|membres?|étudiants?|enfants?|consommation|contribution|donation|prix libre|sur invitation)\b',text,re.I):
         if re.search(r'\b(?:entrée (?:libre et )?gratuite|entrée libre|accès gratuit|free admission|gratis toegang)\s*(?:pour (?:tous|tout le monde))?\s*(?:$|[.!;]|[–-]\s)',text,re.I):return 0
@@ -109,7 +113,12 @@ def offers(html,title,start,visible=False):
             amount=admission(str(item.get('description','')))
             if amount is not None:values.add(amount)
         for row in rows if isinstance(rows,list) else [rows]:
-            if not isinstance(row,dict) or row.get('priceCurrency')!='EUR':continue
+            if not isinstance(row,dict):continue
+            spec=row.get('priceSpecification')
+            if isinstance(spec,dict) and 'price' not in row and 'lowPrice' not in row:
+                if spec.get('eligibleQuantity') or spec.get('billingDuration') or spec.get('referenceQuantity'):continue
+                row={**row,**spec,'name':str(row.get('name',''))+' '+str(spec.get('name',''))}
+            if row.get('priceCurrency')!='EUR':continue
             if re.search('reduced|réduit|child|enfant|student|membre|lidgeld|abonn',str(row.get('name','')),re.I):continue
             raw=str(row.get('price',''))
             if not raw and row.get('lowPrice')==row.get('highPrice'):raw=str(row.get('lowPrice',''))

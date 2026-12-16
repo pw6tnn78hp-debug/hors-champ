@@ -42,3 +42,12 @@ class Rates(unittest.TestCase):
         self.assertEqual(details('Plein tarif 20 € ; réduit 9 €'),{'Plein tarif':20,'Réduit':9})
         self.assertIsNone(api_amount(dict(prices=[dict(type='standard',amount=8)])))
         self.assertEqual(api_amount(dict(prices=[dict(type='standard',amount=8,currency='EUR')])),8)
+
+class MoreOffers(unittest.TestCase):
+    def test_explicit(self):
+        for text,price in [('Prix unique : 7 € pour le film et le goûter',7),('Avec un seul ticket (€10), vivez la soirée',10),('Entrée à 7 € en espèces',7),('Prix conseillé 10-15€',None),('Menu à 22 €',None)]:
+            self.assertEqual(admission(text),price)
+    def test_specification(self):
+        page=html.replace('{"priceCurrency":"EUR","price":"14.50"}','{"priceSpecification":{"priceCurrency":"EUR","price":"14.50"}}')
+        self.assertEqual(offers(page,'Jazz','2027-01-03'),14.5)
+        self.assertIsNone(offers(page.replace('{"priceSpecification"','{"name":"student","priceSpecification"'),'Jazz','2027-01-03'))

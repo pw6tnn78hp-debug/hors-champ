@@ -317,3 +317,20 @@ test('mood classification',()=>{
  assert.equal(v52.moodScore(prepare({...e,title:'Comédie'}),q.moods),1);
  assert.equal(v52.moodScore(prepare(e),q.moods),0);
 });
+test('French intent while typing keeps results and offers completions',()=>{
+ for(const query of ['J’ai envie','j ai envie de',"j'ai envie d’",'je cherche une','j’ai envie de ri']){
+   assert.deepEqual(list({query}),list(),query);
+   assert.ok(v52.parseSearch(query,date).suggestions.includes('rire'));
+ }
+});
+test('intent keeps real terms, budget and dates',()=>{
+ assert.deepEqual(list({query:'je voudrais écouter du jazz'}),list({query:'jazz'}));
+ for (const [phrase,query] of [['j’ai envie de voir un film vendredi soir','film vendredi soir'],['j’ai envie de sortir ce soir','ce soir'],['je cherche une expo d’art à Ixelles à moins de 15 €','expo à Ixelles moins de 15 €'],['j’ai envie de faire la fête','faire la fête']]){
+  assert.deepEqual(v52.parseSearch(phrase,date),v52.parseSearch(query,date));
+ }
+});
+test('conversational expressions preserve other filters',()=>{
+ for(const [phrase,query] of [['« J’ai envie de me faire une toile vendredi soir »','film vendredi soir'],['j’ai envie de voir de l’art','expo'],['je voudrais écouter de la musique live','concert']]){
+  assert.deepEqual(v52.parseSearch(phrase,date),v52.parseSearch(query,date));
+ }
+});

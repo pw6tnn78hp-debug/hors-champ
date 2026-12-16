@@ -186,6 +186,16 @@ const monthPattern=new RegExp('\\b(?:(\\d{1,2})(?:er)?(?: (?:et|au) (\\d{1,2}))?
 const shortDate=d=>d.slice(8)+'/'+d.slice(5,7);
 function parseSearch(input,day){
   let q=norm(input).replace(/[’'–-]/g,' ').replace(/(\d),(\d)/g,'$1.$2').replace(/[,;!?]/g,' ').replace(/\s+/g,' ').trim();
+  q=q.replace(/^[«“"]\s*|\s*[»”".…]+$/g,'').trim();
+  const intro=/^(?:j ai(?: (?:e|en|env|envi|envie)|$)|on a envie|nous avons envie|envie|je cherche|je recherche|j aimerais|je voudrais|je veux|je souhaite|je suis a la recherche|je suis d humeur|propose moi|trouve moi|montre moi|donne moi|qu est ce qu il y a|que faire|quoi faire|que voir|ou sortir)\b\s*/;
+  const conversational=intro.test(q);
+  if(conversational){
+    q=q.replace(/\b(?:me faire une toile|se faire une toile|voir un long metrage|aller au grand ecran)\b/g,'film')
+       .replace(/\b(?:voir de l art|voir des tableaux|visiter une galerie)\b/g,'expo')
+       .replace(/\b(?:ecouter de la musique (?:en )?live|voir un groupe en live|ecouter un groupe|musique en live)\b/g,'concert')
+       .replace(/\b(?:aller en boite|une nuit en club)\b/g,'danser');
+  }
+  if(conversational)q=q.replace(intro,'').replace(/^(?:(?:de|d|du|des|un|une|le|la|l|les|aller|faire(?! la fete)|voir|regarder|ecouter|trouver|sortir|quelque chose|plutot|vraiment|bien|un peu|comme|pour|qui|me(?! detendre)|fait|fasse|a(?! deux)|au(?! calme)|en(?! amoureux| couple| anglais| francais| neerlandais)|avec(?! ma copine| mon copain)|dans|sur|ou|quoi|sympa|truc|sortie|evenement|evenements|sorties)\b\s*)+/,'');
   q=q.replace(/\b(?:ce que je peux voir|qu est ce qu il y a|est ce qu il y a|as tu|aurais tu|donne moi|propose moi|montre moi|envie de|j ai envie d|j ai envie de|il y a)\b/g,' ').replace(/\s+/g,' ').trim();
   q=q.replace(/\bu[. ]+g[. ]+c\b/g,'ugc').replace(/\bkine polis\b/g,'kinepolis');
   q=q.replace(/\bpar personne\b/g,' ');
@@ -280,7 +290,15 @@ function parseSearch(input,day){
   if(result.labels.length){
     q=q.replace(/\b(?:je|j|aimerais|voudrais|souhaite|veux|peux|tu|me|moi|on|nous|cherche|recherche|trouve|trouver|voir|sortir|faire|quoi|que|quel|quelle|quels|quelles|y|a|t|il|ou|pour|avec|vers|en|sur|dans|le|la|l|les|une?|des|du|au|aux|de|d|ce|cette|ces|est|et|sorties?|evenements?|aller|regarder|possible|plutot|quelque|chose|aujourd|hui|aupres|chez|bon|bonne)\b/g,' ');
   } else if(/\b(?:ugc|kinepolis)\b/.test(q))q=q.replace(/\b(?:a|au|aux|l|le|de|chez)\b/g,' ');
-  else q=norm(input);
+  else if(!conversational)q=norm(input);
+  if(conversational && !result.labels.length){
+    const choices=['rire','danser','me détendre','film','concert','expo','sortir ce soir','quelque chose d’insolite','musique','théâtre','jazz','stand up','techno'];
+    const hints=choices.filter(x=>norm(x).replace('’',' ').startsWith(q)&&norm(x)!==q);
+    if(!q||hints.length){
+      result.suggestions=hints.slice(0,4);
+      q='';
+    }
+  }
   result.words=q.trim().split(/\s+/).filter(Boolean);
   return result;
 }
@@ -945,6 +963,17 @@ function startApp() {
     rows=focusRows(rows);
     const note=$('#criteria');
     note.replaceChildren();
+    for(const choice of parsed.suggestions||[]){
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=choice;
+      button.onclick=()=>{
+        const field=$('#q');
+        field.value=choice;
+        field.dispatchEvent(new Event('input'));
+      };
+      note.append(button);
+    }
     if(cat==='Enregistrés'||cat==='J’aime'){
       const likes=cat==='J’aime';
       const switcher=document.createElement('button');
