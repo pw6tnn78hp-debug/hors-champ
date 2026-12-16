@@ -349,6 +349,10 @@ figure img{background:none}
 }
 #account{display:flex;width:100%;justify-content:space-between;padding:10px 0;margin:10px 0 24px;border-bottom:1px solid var(--line);font-size:1.04rem}
 #account span+span{font-size:1.4rem}
+#toTop{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));right:max(4vw,16px);width:46px;height:46px;border-radius:50%;background:var(--hc-fg);color:var(--hc-bg);z-index:5;box-shadow:0 3px 14px #0002}
+#alerts,.conflict{text-decoration:underline;text-underline-offset:4px}
+#facets:not([hidden]){flex-wrap:wrap}
+#modalbody .conflict{display:block;font-weight:600;opacity:1}
 </style>
 </head>
 <body>
@@ -377,7 +381,7 @@ figure img{background:none}
       <label class="check"><input type="checkbox" id="free"><span>Gratuit</span></label>
     </div>
   </div>
-  <div id="explore" aria-label="Explorer"><button data-focus="tonight">Ce soir</button><button data-focus="ending">Dernière chance</button><button data-focus="follow">Mes lieux</button><button data-focus="direct">Sources directes</button><button id="near" hidden>Autour de moi</button><button id="poll">À plusieurs</button><button id="localAI" hidden>Reformuler sur cet appareil</button></div>
+  <button id="alerts" hidden></button><div id="explore" aria-label="Explorer"><button data-focus="tonight">Ce soir</button><button data-focus="ending">Dernière chance</button><button data-focus="follow">Mes lieux</button><button data-focus="direct">Sources directes</button><button id="near" hidden>Autour de moi</button><button id="poll">À plusieurs</button><button id="localAI" hidden>Reformuler sur cet appareil</button></div>
   <div id="modeNote" class="hint"></div>
   <div id="suggestion" hidden><button type="button" id="example">Expo d’art ce week-end, à moins de 15 € autour de Schaerbeek</button></div>
   <button id="intent" hidden></button><div id="criteria" role="status"></div>
@@ -391,6 +395,6 @@ figure img{background:none}
   <p>V0.5 · Les préférences sont conservées sur cet appareil. Vérifie les tarifs et les horaires auprès des organisateurs.</p>
 </footer>
 <dialog id="modal" aria-label="Hors Champ"><div class="head"><button id="close" aria-label="Fermer"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round"><path d="M5 5l14 14m0-14L5 19"/></svg></button></div><div id="modalbody"></div></dialog>
-<div id="notice" role="status" hidden></div>
+<button id="toTop" hidden aria-label="Retour en haut"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 11l7-7 7 7M12 4v16"/></svg></button><div id="notice" role="status" hidden></div>
 <script src="app.js"></script><script src="appearance.js"></script>
 </body></html>

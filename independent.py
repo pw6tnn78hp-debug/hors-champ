@@ -69,13 +69,20 @@ def read(url):
         if len(raw)>2000000: raise ValueError('size')
         return raw.decode('utf8','replace')
 
-def fetch(url):
+from functools import lru_cache
+
+@lru_cache(maxsize=32)
+def policy(origin):
     robots=robotparser.RobotFileParser()
-    try: rules=read(parse.urljoin(url,'/robots.txt'))
+    try: rules=read(origin+'/robots.txt')
     except error.HTTPError as ex:
         if ex.code!=404: raise
         rules=''
     robots.parse(rules.splitlines())
+    return robots
+
+def fetch(url):
+    robots=policy('https://'+parse.urlsplit(url).netloc)
     if not robots.can_fetch(AGENT,url): raise ValueError('robots')
     delay=max(1,robots.crawl_delay(AGENT) or 0)
     if delay>15: raise ValueError('delay')
@@ -236,7 +243,7 @@ def enrich(data,today,live=False,root=ROOT):
                 status[venue]=len(rows)
                 items.extend(rows)
             except Exception as ex:status[venue]=type(ex).__name__
-    items.extend(selected_shows(root))
+    if not live:items.extend(selected_shows(root))
     stats=merge(data,items,today)
     stats['calendars']=status
     return data

@@ -35,3 +35,10 @@ class PriceSources(unittest.TestCase):
         self.assertEqual(admission('Prix : 19,00 € / 15,50 € tarif réduit'),19)
         self.assertIsNone(admission('Entrée gratuite pour les enfants'))
         self.assertEqual(admission('Entrée libre.'),0)
+
+class Rates(unittest.TestCase):
+    def test_types(self):
+        from fares import details,api_amount
+        self.assertEqual(details('Plein tarif 20 € ; réduit 9 €'),{'Plein tarif':20,'Réduit':9})
+        self.assertIsNone(api_amount(dict(prices=[dict(type='standard',amount=8)])))
+        self.assertEqual(api_amount(dict(prices=[dict(type='standard',amount=8,currency='EUR')])),8)

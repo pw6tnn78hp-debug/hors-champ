@@ -62,6 +62,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 agenda_import.py
         env:
+          SHOWTIMES_API_TOKEN: ${{ secrets.SHOWTIMES_API_TOKEN }}
           AGENDA_CLIENT_ID: ${{ secrets.AGENDA_CLIENT_ID }}
           AGENDA_CLIENT_SECRET: ${{ secrets.AGENDA_CLIENT_SECRET }}
       - run: |

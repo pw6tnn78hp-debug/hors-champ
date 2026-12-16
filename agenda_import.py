@@ -99,6 +99,8 @@ def normalize(x,today,limit):
     labs=labels(x); venue=plain(tr(place,'name'))
     url=next((v for v in [tr(x,'boxoffice_url'),tr(x,'website'),tr(x,'agenda_url')] if isinstance(v,str) and valid_url(v)),'')
     base=dict(title=title,venue=venue,labels=labs,url=url,price=0 if flag(x.get('is_free')) else None,description=plain(tr(x,'shortdescr'))[:500],source='agenda.brussels',soldout=flag(x.get('is_soldout')),performers=plain(tr(x,'performers')),city=plain(tr(place,'address_city')))
+    from fares import api_amount
+    if base['price'] is None:base['price']=api_amount(x)
     base.update(links(x,title))
     base.update(picture(x))
     base['address']=address(place)
@@ -163,11 +165,14 @@ def main():
     from independent import SITES,fetch
     import json
     live=os.environ.get('GITHUB_REF')=='refs/heads/main'
+    if live and os.environ.get('GITHUB_EVENT_NAME')=='schedule':
+        from showtimes import extend
+        extend(data,today,os.environ.get('SHOWTIMES_API_TOKEN'))
     previous={}
     if live:
         try:previous=json.loads((ROOT/'events.json').read_text())
         except (OSError,ValueError):pass
-    fill(data,today.toordinal(),SITES,fetch if live else None,previous)
+    fill(data,today.toordinal(),SITES,fetch if live else None,previous,limit=12)
     write_snapshot(ROOT/'events.json',data)
 
 def self_test():

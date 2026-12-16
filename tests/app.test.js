@@ -296,3 +296,24 @@ test('séance UGC datée et version linguistique conservée',()=>{
   const result=select(new Map([[film.id,film]]),state,{cat:'Tous',period:'all',query:'film vendredi soir UGC',date});
   assert.equal(result[0].s.version,'VO ST FR/NL');
 });
+const v52=require('../app.js');
+test('overnight and estimated conflict',()=>{
+ const a={start:date,time:'23:30',finish:'01:00'},next={start:'2026-12-16',time:'00:30'};
+ assert.equal(v52.overlap(a,next),'Chevauchement');
+ assert.match(v52.overlap({...a,finish:''},next),/possible/);
+ assert.equal(v52.overlap(a,{...next,time:'01:00'}),'');
+});
+test('artist whole name and accents',()=>{
+ assert.equal(v52.artistHits(index,'Chloe',date).length,2);
+ assert.equal(v52.artistHits(index,'Chlo',date).length,0);
+});
+test('same screening version required',()=>{
+ const s={variants:[{version:'VF'},{version:'VOSTFR'}]};
+ assert.ok(v52.matchesLanguage(s,['VO','ST FR']));
+ assert.ok(!v52.matchesLanguage(s,['FR','ST FR']));
+});
+test('mood classification',()=>{
+ const q=v52.parseSearch('envie de rire samedi',date);
+ assert.equal(v52.moodScore(prepare({...e,title:'Comédie'}),q.moods),1);
+ assert.equal(v52.moodScore(prepare(e),q.moods),0);
+});

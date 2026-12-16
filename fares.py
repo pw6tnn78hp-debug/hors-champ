@@ -5,8 +5,44 @@ from urllib.parse import urlsplit
 from catalogue import key
 
 AMOUNT=r'([0-9]{1,3}(?:[.,][0-9]{1,2})?)'
-LABEL=r"\b(?:plein tarif|tarif (?:plein|normal|unique|standard)|prix (?:normal|standard)|standard price|basisprijs|normaal tarief|entr[ée]e|tarifs?|prix|admission|toegang|tickets?)\b"
+LABEL=r"\b(?:plein tarif|tarif (?:plein|normal|unique|standard)|prix (?:normal|standard)|standard price|prijs|basisprijs|normaal tarief|entr[ée]e|tarifs?|prix|admission|toegang|tickets?)\b"
 FARE=re.compile(LABEL+r'\s*(?:de\s+|[:=-]\s*)?(?:€\s*'+AMOUNT+'|'+AMOUNT+r'\s*(?:€|euros?\b))',re.I)
+def details(text):
+    """Keep specific rates separate from the unconditional admission price."""
+    text=' '.join(text.split())
+    fields={}
+    def add(name,v):
+        value=float(v.replace(',','.'))
+        if 0<value<=999:fields.setdefault(name,set()).add(value)
+    for name,label in [
+        ('Plein tarif',r'plein tarif|tarif plein|tarif normal|tarif standard|spectacle seul|standard admission|basisprijs|normale prijs'),
+        ('Réduit',r'tarif réduit|réduit|reduced|kortingstarief'),
+        ('Étudiants',r'étudiants?|students?|studenten'),
+        ('Prévente',r'préventes?|presale|voorverkoop'),
+        ('Sur place',r'sur place|sans réservation|at the door|aan de deur'),
+        ('Dès',r'à partir de|vanaf|starting at')]:
+        for m in re.finditer(r'\b(?:'+label+r')\s*[:=]?\s*(?:€\s*'+AMOUNT+r'|'+AMOUNT+r'\s*€)',text,re.I):
+            if re.match(r'\s*(?:/|par mois|per maand|\+|à\s*\d|pour les|et\s*\d|–\s*\d)',text[m.end():],re.I):continue
+            add(name,m[1] or m[2])
+    for m in re.finditer(r'(?<![\d.,])'+AMOUNT+r'\s*€\s*\(?(?:tarif plein|plein tarif|tarif normal)\b',text,re.I):add('Plein tarif',m[1])
+    for m in re.finditer(r'(?<![\d.,])'+AMOUNT+r'\s*€\s*\(?(?:tarif réduit|réduit)\b',text,re.I):add('Réduit',m[1])
+    for m in re.finditer(r'(?<![\d.,])'+AMOUNT+r'\s*€\s+pour les (adultes|étudiants)\b',text,re.I):
+        add('Adultes' if m[2].lower()=='adultes' else 'Étudiants',m[1])
+    return {k:next(iter(v)) for k,v in fields.items() if len(v)==1}
+
+def api_amount(item):
+    """Only unambiguous EUR standard or full price. Never assume a currency."""
+    values=set()
+    rows=item.get('prices') or item.get('price') or []
+    if isinstance(rows,dict):rows=[rows]
+    if not isinstance(rows,list):return None
+    for row in rows:
+        if not isinstance(row,dict) or str(row.get('currency','')).upper()!='EUR':continue
+        if key(str(row.get('type',''))) not in ('standard','normal','full','plein tarif'):continue
+        raw=str(row.get('amount',''))
+        if re.fullmatch(AMOUNT,raw):values.add(float(raw.replace(',','.')))
+    return values.pop() if len(values)==1 and 0 not in values else None
+
 def admission(text):
     text=' '.join(text.split())
     found=set()
@@ -82,8 +118,8 @@ def offers(html,title,start,visible=False):
         return admission(' '.join(page.visible))
     return values.pop() if len(values)==1 and 0 not in values else None
 
-def fill(data,today,sites,fetch,previous):
-    hosts={urlsplit(v[0]).netloc for v in sites.values()}|{'www.visit.brussels','visit.brussels','www.abconcerts.be','www.bozar.be','www.forest-national.be','www.kvs.be','kanal.brussels'}
+def fill(data,today,sites,fetch,previous,limit=6):
+    hosts={urlsplit(v[0]).netloc for v in sites.values()}|{'www.visit.brussels','visit.brussels','www.abconcerts.be','www.bozar.be','www.forest-national.be','www.kvs.be','kanal.brussels','www.bronks.be','www.lavenerie.be','theatremarni.com','whalll.be'}
     cache={}
     for e in previous.get('events',[]):
         for s in e['sessions']:
@@ -92,7 +128,13 @@ def fill(data,today,sites,fetch,previous):
                 cache[e['id'],s['start'],meta['url']]=s['price'],meta
     pending={}
     for e in data['events']:
-        price=admission(' '.join(e.get(k,'') for k in ('description','full','directNote')))
+        copy=' '.join(e.get(k,'') for k in ('description','full','directNote'))
+        if not re.search(r'€|euros?\b|gratuit|libre|gratis|free admission',copy,re.I):copy=''
+        rates=details(copy) if copy else {}
+        if rates:e['rates']=rates
+        price=admission(copy) if copy else None
+        if price is None and not re.search(r'par mois|abonnement|par an\b|saison|pack de|hors frais|à partir du|jusqu.au',copy,re.I):
+            price=rates.get('Plein tarif')
         for s in e['sessions']:
             if s.get('price',e.get('price')) is not None:continue
             if price is not None:
@@ -104,6 +146,7 @@ def fill(data,today,sites,fetch,previous):
             for field in ('page','agenda'):
                 url=s.get(field,e.get(field,'')) or ''
                 parts=urlsplit(url)
+                if s.get('cinemaFeed'):continue
                 if parts.scheme=='https' and parts.netloc in hosts and parts.path.strip('/') and url not in urls:urls.append(url)
             for url in urls:
                 hit=cache.get((e['id'],s['start'],url))
@@ -115,15 +158,17 @@ def fill(data,today,sites,fetch,previous):
     # Rotate through missing prices, preferring the organizer. Never retry a URL this run.
     count=0
     blocked=set()
+    per_host={}
     import hashlib
     def order(url):
         i,e,s=pending[url][0]
         return (0 if today%3==0 else i),hashlib.sha256((str(today)+url).encode()).digest()
     for url in sorted(pending,key=order):
-        if count>=6:break
+        if count>=limit:break
         host=urlsplit(url).netloc
-        if host in blocked or all(s.get('price') is not None for _,e,s in pending[url]):continue
+        if (limit>6 and per_host.get(host,0)>=4) or host in blocked or all(s.get('price') is not None for _,e,s in pending[url]):continue
         count+=1
+        per_host[host]=per_host.get(host,0)+1
         try:
             html=fetch(url)
             memo={}
